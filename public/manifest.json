@@ -1,0 +1,26 @@
+{
+  "name": "Sổ Ly — POS & Công Thức Quán Nước",
+  "short_name": "Sổ Ly",
+  "description": "Ứng dụng bán hàng, tra cứu công thức pha chế, tính giá vốn tự động và báo cáo lợi nhuận cho quán nước.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FAF6F1",
+  "theme_color": "#1E3A2F",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
