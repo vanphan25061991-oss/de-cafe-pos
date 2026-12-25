@@ -1,0 +1,23 @@
+databases:
+  - name: de-cafe-db
+    databaseName: decafe
+    user: decafe
+    plan: free
+
+services:
+  - type: web
+    name: de-cafe-pos
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python3 server.py
+    healthCheckPath: /api/health
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: DATABASE_URL
+        fromDatabase:
+          name: de-cafe-db
+          property: connectionString
