@@ -36,6 +36,32 @@ export class PosStore {
     this._migrateSplitChanhTac();
     this._migrateCleanIngredientNames();
     this._migrateCleanDrinkNames();
+    this._migrateRemoveCupAndIceFromRecipes();
+  }
+
+  _migrateRemoveCupAndIceFromRecipes() {
+    if (localStorage.getItem('soly_mig_no_cup_ice_v1') === '1') return;
+    const removeIds = new Set(['ing_ly_s', 'ing_ly_m', 'ing_ly_l', 'ing_ly_xl', 'ing_da']);
+    const now = new Date().toISOString();
+    let changed = false;
+
+    for (const d of this.state.drinks || []) {
+      if (d.deletedAt) continue;
+      let drinkChanged = false;
+      for (const s of this.getDrinkSizes(d)) {
+        if (!Array.isArray(s.recipe)) continue;
+        const before = s.recipe.length;
+        s.recipe = s.recipe.filter((r) => !removeIds.has(r.ingredientId));
+        if (s.recipe.length !== before) drinkChanged = true;
+      }
+      if (drinkChanged) {
+        d.updatedAt = now;
+        changed = true;
+      }
+    }
+
+    if (changed) this._persist();
+    try { localStorage.setItem('soly_mig_no_cup_ice_v1', '1'); } catch (_) {}
   }
 
   _migrateCleanDrinkNames() {

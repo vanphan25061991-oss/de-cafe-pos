@@ -1344,8 +1344,8 @@ function openDrinkEditor(drinkId) {
     note: '',
     stepsText: '',
     sizes: [
-      { code: 'M', volume: '500ml', price: 25000, recipe: [{ ingredientId: 'ing_ly_m', qty: 1 }, { ingredientId: 'ing_da', qty: 1 }] },
-      { code: 'L', volume: '650-700ml', price: 30000, recipe: [{ ingredientId: 'ing_ly_l', qty: 1 }, { ingredientId: 'ing_da', qty: 1 }] }
+      { code: 'M', volume: '500ml', price: 25000, recipe: [] },
+      { code: 'L', volume: '650-700ml', price: 30000, recipe: [] }
     ]
   };
 

@@ -94,11 +94,7 @@ export function createSeedData() {
     code,
     volume: customVol || SIZE_SPECS[code].volume,
     price,
-    recipe: [
-      ...items.map(([ingredientId, qty]) => ({ ingredientId, qty })),
-      { ingredientId: SIZE_SPECS[code].cupIng, qty: 1 },
-      { ingredientId: 'ing_da', qty: code === 'XL' ? 2 : 1 }
-    ]
+    recipe: items.map(([ingredientId, qty]) => ({ ingredientId, qty }))
   });
 
   const mkDrink = (id, name, category, emoji, color, sizes, steps, note = '') => ({
