@@ -1,6 +1,6 @@
 import { createSeedData, SIZE_SPECS } from './seed.js';
 
-const STORAGE_KEY = 'soly_pos_state_v2';
+const STORAGE_KEY = 'soly_pos_state_v3';
 
 export { SIZE_SPECS };
 

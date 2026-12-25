@@ -24,7 +24,7 @@ const ui = {
 };
 
 const EMOJI_CHOICES = ['☕', '🧋', '🍵', '🍫', '🍓', '🥭', '🍑', '🌺', '🍋', '🍍', '🥛', '🧀', '🧂', '🟣', '🍮', '🥤'];
-const DRINK_CATEGORIES = ['Cà phê', 'Cacao', 'Sữa tươi', 'Matcha', 'Trà', 'Trà sữa', 'Khác'];
+const DRINK_CATEGORIES = ['Trà', 'Cà phê', 'Trà sữa', 'Cacao', 'Sữa tươi', 'Matcha', 'Khác'];
 const ING_CATEGORIES = ['Cà phê & Trà', 'Sữa & Kem', 'Siro & Đường', 'Topping & Trái cây', 'Bao bì & Đá', 'Khác'];
 const EXPENSE_CATEGORIES = ['Mặt bằng', 'Điện nước', 'Nhân sự', 'Nhập thêm vật tư', 'Marketing', 'Khác'];
 const ALL_SIZE_CODES = ['S', 'M', 'L', 'XL'];
@@ -307,7 +307,7 @@ function renderPosTab() {
                 <div class="drink-name">${esc(d.name)}</div>
               </div>
 
-              <div class="size-btn-row" style="grid-template-columns:repeat(${Math.min(sizes.length, 3)}, minmax(0, 1fr));">
+              <div class="size-btn-row" style="grid-template-columns:repeat(${sizes.length === 1 ? 1 : 2}, minmax(0, 1fr));">
                 ${sizes.map((sz) => {
                   const qty = getCartQtyForSize(d.id, sz.code);
                   if (qty > 0) {
@@ -1880,7 +1880,7 @@ function renderSettingsTab() {
   const clearSampleBtn = document.getElementById('btn-clear-sample');
   if (clearSampleBtn) {
     clearSampleBtn.addEventListener('click', () => {
-      if (!confirm('Xóa toàn bộ đơn hàng & chi phí mẫu để bắt đầu bán thật? (Menu 42 món Dẻ Cafe vẫn được giữ nguyên)')) return;
+      if (!confirm('Xóa toàn bộ đơn hàng & chi phí mẫu để bắt đầu bán thật? (Menu 51 món Dẻ Cafe vẫn được giữ nguyên)')) return;
       const removed = store.clearSampleTransactions();
       renderAll();
       showToast(removed ? '✓ Đã dọn sạch dữ liệu bán mẫu' : 'Không còn dữ liệu mẫu nào');
@@ -1890,7 +1890,7 @@ function renderSettingsTab() {
   const resetBtn = document.getElementById('btn-reset-demo');
   if (resetBtn) {
     resetBtn.addEventListener('click', () => {
-      if (!confirm('Khôi phục toàn bộ menu gốc Dẻ Cafe (42 món + 14 topping)?')) return;
+      if (!confirm('Khôi phục toàn bộ menu gốc Dẻ Cafe (51 món + 14 topping)?')) return;
       store.resetDemoData();
       renderAll();
       showToast('✓ Đã nạp lại menu Dẻ Cafe');
