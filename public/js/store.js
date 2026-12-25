@@ -34,6 +34,112 @@ export class PosStore {
     this.changeCallbacks = new Set();
     this.state = this._loadInitial();
     this._migrateSplitChanhTac();
+    this._migrateCleanIngredientNames();
+  }
+
+  _migrateCleanIngredientNames() {
+    if (localStorage.getItem('soly_mig_titlecase_v1') === '1') return;
+    const cleanIngMap = {
+      ing_cafe: 'Cốt Cà Phê Phin',
+      ing_cacao: 'Bột Cacao Nguyên Chất',
+      ing_matcha: 'Bột Matcha',
+      ing_hongtra: 'Cốt Hồng Trà',
+      ing_tralai: 'Cốt Trà Lài',
+      ing_olong: 'Cốt Trà Ô Long',
+      ing_thaixanh: 'Cốt Trà Thái Xanh',
+      ing_thaido: 'Cốt Trà Thái Đỏ',
+      ing_bidao: 'Cốt Trà Bí Đao',
+      ing_suadac: 'Sữa Đặc Có Đường',
+      ing_suatuoi: 'Sữa Tươi Không Đường',
+      ing_oatside: 'Sữa Yến Mạch Oatside',
+      ing_botsua: 'Bột Kem Béo',
+      ing_kembuonme: 'Kem Buôn Mê',
+      ing_kemcheese: 'Kem Cheese',
+      ing_duongnuoc: 'Nước Đường',
+      ing_matong: 'Mật Ong',
+      ing_duongden: 'Siro Đường Đen',
+      ing_sirophin: 'Siro Caramel / Hazelnut / Hạnh Nhân',
+      ing_bacha: 'Siro Bạc Hà',
+      ing_mutdau: 'Mứt Dâu Tây',
+      ing_mutxoai: 'Mứt / Xoài Dầm',
+      ing_chanhday: 'Cốt Chanh Dây',
+      ing_sirovai: 'Siro Vải',
+      ing_siroluu: 'Siro Lựu Đỏ',
+      ing_mutoi: 'Mứt Ổi Hồng',
+      ing_mutbuoi: 'Mứt Bưởi Mật Ong',
+      ing_chanh: 'Chanh Tươi',
+      ing_tac: 'Tắc Tươi',
+      ing_tctrang: 'Trân Châu Trắng',
+      ing_tcbanhbo: 'Trân Châu Bánh Bò',
+      ing_thachdua: 'Thạch Dừa',
+      ing_thachxoai: 'Thạch Xoài',
+      ing_thachcaphe: 'Thạch Cà Phê',
+      ing_thachcunang: 'Thạch Củ Năng',
+      ing_suongsao: 'Sương Sáo Đen',
+      ing_vaingam: 'Trái Vải Ngâm',
+      ing_dacthom: 'Đác Rim Thơm',
+      ing_dacduongden: 'Đác Rim Đường Đen',
+      ing_phomaituoi: 'Phô Mai Tươi',
+      ing_flan: 'Bánh Flan',
+      ing_oreo: 'Bánh Oreo Vụn',
+      ing_hatchia: 'Hạt Chia',
+      ing_ly_s: 'Bộ Ly Size S',
+      ing_ly_m: 'Bộ Ly Size M',
+      ing_ly_l: 'Bộ Ly Size L',
+      ing_ly_xl: 'Bộ Ly Size XL',
+      ing_da: 'Đá Viên Sạch'
+    };
+
+    const cleanTopMap = {
+      top_tctrang: 'Trân Châu Trắng',
+      top_tcbanhbo: 'Trân Châu Bánh Bò',
+      top_thachdua: 'Thạch Dừa',
+      top_thachxoai: 'Thạch Xoài',
+      top_thachcaphe: 'Thạch Cà Phê',
+      top_thachcunang: 'Thạch Củ Năng',
+      top_suongsao: 'Sương Sáo',
+      top_traivai: 'Trái Vải',
+      top_dacthom: 'Đác Rim Thơm',
+      top_dacduongden: 'Đác Rim Đường Đen',
+      top_phomaituoi: 'Phô Mai Tươi',
+      top_flan: 'Bánh Flan',
+      top_kemcheese: 'Kem Cheese',
+      top_kembuonme: 'Kem Buôn Mê'
+    };
+
+    const toTitleCaseVN = (str) => String(str || '')
+      .replace(/\s*\((đã ủ|đã nấu|đánh sẵn|đã ngâm|viên)\)\s*/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .split(' ')
+      .map((w) => (w ? w[0].toLocaleUpperCase('vi-VN') + w.slice(1) : ''))
+      .join(' ');
+
+    const now = new Date().toISOString();
+    let changed = false;
+
+    for (const ing of this.state.ingredients || []) {
+      if (ing.deletedAt) continue;
+      const target = cleanIngMap[ing.id] || toTitleCaseVN(ing.name);
+      if (target && ing.name !== target) {
+        ing.name = target;
+        ing.updatedAt = now;
+        changed = true;
+      }
+    }
+
+    for (const tp of this.state.toppings || []) {
+      if (tp.deletedAt) continue;
+      const target = cleanTopMap[tp.id] || toTitleCaseVN(tp.name);
+      if (target && tp.name !== target) {
+        tp.name = target;
+        tp.updatedAt = now;
+        changed = true;
+      }
+    }
+
+    if (changed) this._persist();
+    try { localStorage.setItem('soly_mig_titlecase_v1', '1'); } catch (_) {}
   }
 
   _migrateSplitChanhTac() {
@@ -99,6 +205,7 @@ export class PosStore {
     }
 
     if (changed) this._persist();
+    try { localStorage.setItem('soly_mig_titlecase_v1', '1'); } catch (_) {}
   }
 
   _loadInitial() {
