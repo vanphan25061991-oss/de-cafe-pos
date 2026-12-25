@@ -92,7 +92,7 @@ def init_db():
     with DB() as db:
         db.execute(
             """
-            CREATE TABLE IF NOT EXISTS records (
+            CREATE TABLE IF NOT EXISTS decafe_records (
                 shop_id TEXT NOT NULL,
                 collection TEXT NOT NULL,
                 record_id TEXT NOT NULL,
@@ -104,7 +104,7 @@ def init_db():
             """
         )
         db.execute(
-            "CREATE INDEX IF NOT EXISTS idx_records_shop ON records (shop_id, collection)"
+            "CREATE INDEX IF NOT EXISTS idx_decafe_records_shop ON decafe_records (shop_id, collection)"
         )
 
 
@@ -112,7 +112,7 @@ def sync_shop_data(shop_id: str, incoming: dict) -> dict:
     shop_id = (shop_id or "de-cafe").strip()[:80]
     with DB_LOCK, DB() as db:
         rows = db.fetchall(
-            "SELECT collection, record_id, updated_at FROM records WHERE shop_id = ?",
+            "SELECT collection, record_id, updated_at FROM decafe_records WHERE shop_id = ?",
             (shop_id,),
         )
         existing_times = {(r["collection"], r["record_id"]): r["updated_at"] for r in rows}
@@ -131,7 +131,7 @@ def sync_shop_data(shop_id: str, incoming: dict) -> dict:
                 if prev_time is None or updated_at > prev_time:
                     db.execute(
                         """
-                        INSERT INTO records (shop_id, collection, record_id, payload, updated_at, deleted_at)
+                        INSERT INTO decafe_records (shop_id, collection, record_id, payload, updated_at, deleted_at)
                         VALUES (?, ?, ?, ?, ?, ?)
                         ON CONFLICT(shop_id, collection, record_id)
                         DO UPDATE SET
@@ -145,7 +145,7 @@ def sync_shop_data(shop_id: str, incoming: dict) -> dict:
 
         result = {col: [] for col in COLLECTIONS}
         all_rows = db.fetchall(
-            "SELECT collection, payload FROM records WHERE shop_id = ?",
+            "SELECT collection, payload FROM decafe_records WHERE shop_id = ?",
             (shop_id,),
         )
         for row in all_rows:
