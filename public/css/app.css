@@ -1283,10 +1283,52 @@ html, body {
 /* Recipe Editor Ingredient Row */
 .editor-ing-row {
   display: grid;
-  grid-template-columns: 1fr 82px 34px;
+  grid-template-columns: 28px 1fr 72px 32px;
   gap: 6px;
+  align-items: start;
+  margin-bottom: 9px;
+  padding: 7px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+}
+
+.ing-order-col {
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  margin-bottom: 8px;
+  gap: 3px;
+}
+
+.ing-move-btn {
+  width: 26px;
+  height: 20px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--primary);
+  font-size: 10px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+  line-height: 1;
+}
+.ing-move-btn:active { transform: scale(0.92); background: var(--primary-soft); }
+.ing-move-btn:disabled { opacity: 0.3; cursor: default; }
+
+.ing-seq-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 800;
+  flex-shrink: 0;
 }
 
 .live-cost-banner {
