@@ -1,4 +1,4 @@
-const CACHE_NAME = 'so-ly-pos-v6';
+const CACHE_NAME = 'so-ly-pos-v7';
 const ASSETS = [
   '/',
   '/index.html',
@@ -9,9 +9,9 @@ const ASSETS = [
   '/js/sync.js',
   '/js/charts.js',
   '/js/app.js',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png',
-  '/icons/apple-touch-icon.png'
+  '/icons/icon-192.png?v=2',
+  '/icons/icon-512.png?v=2',
+  '/icons/apple-touch-icon.png?v=2'
 ];
 
 self.addEventListener('install', (event) => {
