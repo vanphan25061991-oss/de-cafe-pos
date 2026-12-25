@@ -35,6 +35,31 @@ export class PosStore {
     this.state = this._loadInitial();
     this._migrateSplitChanhTac();
     this._migrateCleanIngredientNames();
+    this._migrateCleanDrinkNames();
+  }
+
+  _migrateCleanDrinkNames() {
+    if (localStorage.getItem('soly_mig_drink_titlecase_v1') === '1') return;
+    const toTitleCaseVN = (str) => String(str || '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .split(' ')
+      .map((w) => w.split('/').map((p) => (p ? p[0].toLocaleUpperCase('vi-VN') + p.slice(1) : '')).join('/'))
+      .join(' ');
+
+    const now = new Date().toISOString();
+    let changed = false;
+    for (const d of this.state.drinks || []) {
+      if (d.deletedAt) continue;
+      const target = toTitleCaseVN(d.name);
+      if (target && d.name !== target) {
+        d.name = target;
+        d.updatedAt = now;
+        changed = true;
+      }
+    }
+    if (changed) this._persist();
+    try { localStorage.setItem('soly_mig_drink_titlecase_v1', '1'); } catch (_) {}
   }
 
   _migrateCleanIngredientNames() {
