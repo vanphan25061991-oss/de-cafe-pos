@@ -436,11 +436,14 @@ function openRecipeSheet(drinkId, initialSizeCode = null) {
       </div>
 
       <h3 style="margin:6px 0 8px;font-size:14px;">🥛 Định lượng pha 1 ly Size ${esc(sz?.code)} (${esc(sz?.volume)})</h3>
-      ${bd.items.length === 0 ? '<p class="section-hint">Chưa khai báo nguyên liệu cho size này.</p>' : bd.items.map((it) => `
+      ${bd.items.length === 0 ? '<p class="section-hint">Chưa khai báo nguyên liệu cho size này.</p>' : bd.items.map((it, idx) => `
         <div class="recipe-ing-row">
-          <div>
-            <div style="font-weight:700;font-size:14px;">${esc(it.name)}</div>
-            ${!restricted ? `<div style="font-size:11.5px;color:var(--text-muted);">Giá vốn: ${formatVND(it.cost)}</div>` : ''}
+          <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+            <span class="ing-seq-badge">${idx + 1}</span>
+            <div style="min-width:0;">
+              <div style="font-weight:700;font-size:14px;">${esc(it.name)}</div>
+              ${!restricted ? `<div style="font-size:11.5px;color:var(--text-muted);">Giá vốn: ${formatVND(it.cost)}</div>` : ''}
+            </div>
           </div>
           <div class="recipe-ing-qty">${fmtNum(it.qty)} ${esc(it.unit)}</div>
         </div>
@@ -554,9 +557,12 @@ function openCartRecipesSheet() {
               </div>
             ` : ''}
 
-            ${bd.items.map((bi) => `
+            ${bd.items.map((bi, idx) => `
               <div class="recipe-ing-row" style="padding:6px 9px;">
-                <span style="font-size:13.5px;font-weight:600;">${esc(bi.name)}</span>
+                <span style="display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:600;min-width:0;">
+                  <span class="ing-seq-badge">${idx + 1}</span>
+                  <span>${esc(bi.name)}</span>
+                </span>
                 <span class="recipe-ing-qty" style="font-size:13px;">${fmtNum(bi.qty)} ${esc(bi.unit)}</span>
               </div>
             `).join('')}
@@ -1316,6 +1322,7 @@ function openDrinkEditor(drinkId) {
   };
 
   const renderEditor = () => {
+    const prevScroll = sheetContainer.querySelector('.sheet-body')?.scrollTop || 0;
     const activeSz = getActiveSize();
     const live = computeLive(activeSz);
 
@@ -1382,23 +1389,31 @@ function openDrinkEditor(drinkId) {
 
       <div class="field">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-          <label style="margin:0;">Định lượng 1 ly Size ${esc(activeSz.code)}</label>
+          <label style="margin:0;">Định lượng 1 ly Size ${esc(activeSz.code)} (bấm ▲▼ để đổi thứ tự)</label>
           <button class="btn btn-soft btn-sm" id="btn-add-rec-row" type="button">+ Nguyên liệu</button>
         </div>
         <div>
           ${activeSz.recipe.map((row, idx) => {
             const ing = store.getIngredientById(row.ingredientId);
             const rowCost = Math.round(store.getIngredientUnitPrice(ing) * (Number(row.qty) || 0));
+            const isFirst = idx === 0;
+            const isLast = idx === activeSz.recipe.length - 1;
             return `
               <div class="editor-ing-row">
-                <div>
-                  <select data-rec-ing="${idx}">
+                <div class="ing-order-col">
+                  <button class="ing-move-btn" data-rec-up="${idx}" type="button" aria-label="Di chuyển lên" ${isFirst ? 'disabled' : ''}>▲</button>
+                  <button class="ing-move-btn" data-rec-down="${idx}" type="button" aria-label="Di chuyển xuống" ${isLast ? 'disabled' : ''}>▼</button>
+                </div>
+                <div style="min-width:0;">
+                  <select data-rec-ing="${idx}" style="padding:8px 6px;font-size:16px;">
                     ${ingredients.map((ig) => `<option value="${esc(ig.id)}" ${ig.id === row.ingredientId ? 'selected' : ''}>${esc(ig.name)} (${esc(ig.unit)})</option>`).join('')}
                   </select>
-                  <div style="font-size:11px;color:var(--text-muted);margin-top:2px;" data-rec-cost="${idx}">≈ ${formatVND(rowCost)}</div>
+                  <div style="font-size:11px;color:var(--text-muted);margin-top:3px;display:flex;justify-content:space-between;" data-rec-cost="${idx}">
+                    <span>#${idx + 1} · ≈ ${formatVND(rowCost)}</span>
+                  </div>
                 </div>
-                <input type="number" step="any" inputmode="decimal" data-rec-qty="${idx}" value="${esc(row.qty)}" placeholder="SL" style="align-self:start;" />
-                <button class="btn btn-danger btn-sm" data-rec-del="${idx}" type="button" style="height:42px;align-self:start;padding:0;">✕</button>
+                <input type="number" step="any" inputmode="decimal" data-rec-qty="${idx}" value="${esc(row.qty)}" placeholder="SL" style="padding:8px 4px;font-size:16px;text-align:center;" />
+                <button class="btn btn-danger btn-sm" data-rec-del="${idx}" type="button" style="height:38px;padding:0;">✕</button>
               </div>
             `;
           }).join('')}
@@ -1423,6 +1438,8 @@ function openDrinkEditor(drinkId) {
       bodyHtml,
       footerHtml: `<button class="btn btn-primary btn-block" id="btn-save-drink" type="button">Lưu món & công thức</button>`,
       onMount: (el) => {
+        const bodyEl = el.querySelector('.sheet-body');
+        if (bodyEl && prevScroll > 0) bodyEl.scrollTop = prevScroll;
         const updateLiveBanner = () => {
           const curSz = getActiveSize();
           const l = computeLive(curSz);
@@ -1437,7 +1454,7 @@ function openDrinkEditor(drinkId) {
             const ing = store.getIngredientById(row.ingredientId);
             const rc = Math.round(store.getIngredientUnitPrice(ing) * (Number(row.qty) || 0));
             const tag = el.querySelector(`[data-rec-cost="${idx}"]`);
-            if (tag) tag.textContent = `≈ ${formatVND(rc)}`;
+            if (tag) tag.innerHTML = `<span>#${idx + 1} · ≈ ${formatVND(rc)}</span>`;
           });
         };
 
@@ -1492,6 +1509,28 @@ function openDrinkEditor(drinkId) {
           inp.addEventListener('input', (e) => {
             getActiveSize().recipe[Number(inp.dataset.recQty)].qty = Number(e.target.value) || 0;
             updateLiveBanner();
+          });
+        });
+
+        el.querySelectorAll('[data-rec-up]').forEach((b) => {
+          b.addEventListener('click', () => {
+            const idx = Number(b.dataset.recUp);
+            const list = getActiveSize().recipe;
+            if (idx > 0) {
+              [list[idx - 1], list[idx]] = [list[idx], list[idx - 1]];
+              renderEditor();
+            }
+          });
+        });
+
+        el.querySelectorAll('[data-rec-down]').forEach((b) => {
+          b.addEventListener('click', () => {
+            const idx = Number(b.dataset.recDown);
+            const list = getActiveSize().recipe;
+            if (idx >= 0 && idx < list.length - 1) {
+              [list[idx], list[idx + 1]] = [list[idx + 1], list[idx]];
+              renderEditor();
+            }
           });
         });
 
