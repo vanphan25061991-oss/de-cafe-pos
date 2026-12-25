@@ -1,4 +1,4 @@
-const CACHE_NAME = 'so-ly-pos-v13';
+const CACHE_NAME = 'so-ly-pos-v14';
 const ASSETS = [
   '/',
   '/index.html',
