@@ -93,6 +93,36 @@ function fmtNum(n) {
   return Number.isInteger(num) ? String(num) : num.toFixed(1).replace(/\.0$/, '');
 }
 
+function normalizeVN(str) {
+  return String(str ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function expandSearchQuery(rawQuery) {
+  let q = normalizeVN(rawQuery);
+  if (!q) return [];
+  q = q
+    .replace(/\bcf\b/g, 'ca phe')
+    .replace(/\bcafe\b/g, 'ca phe')
+    .replace(/\bts\b/g, 'tra sua')
+    .replace(/\bst\b/g, 'sua tuoi')
+    .replace(/\bkc\b/g, 'kem cheese')
+    .replace(/\bkbm\b/g, 'kem buon me');
+  return q.split(' ').filter(Boolean);
+}
+
+function matchesVN(text, rawQuery) {
+  const tokens = expandSearchQuery(rawQuery);
+  if (tokens.length === 0) return true;
+  const hay = normalizeVN(text);
+  return tokens.every((tk) => hay.includes(tk));
+}
+
 function showToast(msg) {
   toastEl.textContent = msg;
   toastEl.classList.remove('hidden');
@@ -269,6 +299,19 @@ function checkoutCart({ paymentMethod = ui.paymentMethod, note = ui.orderNote } 
 // =========================================================================
 // TAB 1: BÁN HÀNG (POS) — CHỌN TRỰC TIẾP THEO SIZE LY
 // =========================================================================
+function drinkMatchesQuery(drink, rawQuery) {
+  if (!rawQuery || !rawQuery.trim()) return true;
+  const ingNames = [];
+  for (const sz of store.getDrinkSizes(drink)) {
+    for (const r of sz.recipe || []) {
+      const ing = store.getIngredientById(r.ingredientId);
+      if (ing) ingNames.push(ing.name);
+    }
+  }
+  const combined = `${drink.name} ${drink.category} ${ingNames.join(' ')}`;
+  return matchesVN(combined, rawQuery);
+}
+
 function renderPosTab() {
   const allDrinks = store.getDrinks();
   const catCounts = new Map();
@@ -276,36 +319,34 @@ function renderPosTab() {
   const categories = ['Tất cả', ...DRINK_CATEGORIES.filter((c) => catCounts.has(c)), ...Array.from(catCounts.keys()).filter((c) => !DRINK_CATEGORIES.includes(c))];
   if (!categories.includes(ui.posCategory)) ui.posCategory = 'Tất cả';
 
-  const q = ui.posSearch.trim().toLowerCase();
-  const filtered = allDrinks.filter((d) => {
-    if (ui.posCategory !== 'Tất cả' && d.category !== ui.posCategory) return false;
-    if (!q) return true;
-    if (d.name.toLowerCase().includes(q) || d.category.toLowerCase().includes(q)) return true;
-    return store.getDrinkSizes(d).some((sz) =>
-      (sz.recipe || []).some((r) => {
-        const ing = store.getIngredientById(r.ingredientId);
-        return ing && ing.name.toLowerCase().includes(q);
-      })
-    );
-  });
-
   mainEl.innerHTML = `
     <div class="search-row">
       <div class="search-box">
         <span>🔍</span>
-        <input id="pos-search-input" type="search" placeholder="Tìm món (VD: matcha, muối, vải...)" value="${esc(ui.posSearch)}" />
+        <input id="pos-search-input" type="search" autocomplete="off" placeholder="Tìm không dấu: xoai, oi, cf sua, ts..." value="${esc(ui.posSearch)}" />
       </div>
       <button id="btn-pos-add-drink" class="icon-btn" type="button" title="Thêm món mới">＋</button>
     </div>
 
-    <div class="chip-strip">
+    <div class="chip-strip" id="pos-cat-strip">
       ${categories.map((c) => {
         const count = c === 'Tất cả' ? allDrinks.length : (catCounts.get(c) || 0);
         return `<button class="chip ${c === ui.posCategory ? 'active' : ''}" data-cat="${esc(c)}" type="button">${esc(c)} (${count})</button>`;
       }).join('')}
     </div>
 
-    ${filtered.length === 0 ? `
+    <div id="pos-results"></div>
+  `;
+
+  const renderPosResults = () => {
+    const resEl = document.getElementById('pos-results');
+    if (!resEl) return;
+    const filtered = store.getDrinks().filter((d) => {
+      if (ui.posCategory !== 'Tất cả' && d.category !== ui.posCategory) return false;
+      return drinkMatchesQuery(d, ui.posSearch);
+    });
+
+    resEl.innerHTML = filtered.length === 0 ? `
       <div class="card empty-state">
         <div class="empty-state-ico">🥤</div>
         <div>Không tìm thấy món phù hợp.</div>
@@ -352,19 +393,39 @@ function renderPosTab() {
           `;
         }).join('')}
       </div>
-    `}
-  `;
+    `;
+
+    resEl.querySelectorAll('[data-add-size]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const [drinkId, sizeCode] = btn.dataset.addSize.split('::');
+        addToCart(drinkId, sizeCode);
+      });
+    });
+
+    resEl.querySelectorAll('[data-dec-size]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const [drinkId, sizeCode] = btn.dataset.decSize.split('::');
+        decrementSizeInCart(drinkId, sizeCode);
+      });
+    });
+
+    resEl.querySelectorAll('[data-view-recipe]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const dId = btn.dataset.viewRecipe;
+        const drink = store.getDrinkById(dId);
+        const firstInCart = ui.cart.find((l) => l.drinkId === dId);
+        const defaultSize = firstInCart ? firstInCart.sizeCode : store.getDrinkSizes(drink)[0]?.code;
+        openRecipeSheet(dId, defaultSize);
+      });
+    });
+  };
+
+  renderPosResults();
 
   const searchInput = document.getElementById('pos-search-input');
   searchInput.addEventListener('input', (e) => {
     ui.posSearch = e.target.value;
-    const pos = searchInput.selectionStart;
-    renderPosTab();
-    const nextInput = document.getElementById('pos-search-input');
-    if (nextInput) {
-      nextInput.focus();
-      nextInput.setSelectionRange(pos, pos);
-    }
+    renderPosResults();
   });
 
   document.getElementById('btn-pos-add-drink').addEventListener('click', () => {
@@ -375,31 +436,8 @@ function renderPosTab() {
   mainEl.querySelectorAll('[data-cat]').forEach((btn) => {
     btn.addEventListener('click', () => {
       ui.posCategory = btn.dataset.cat;
-      renderPosTab();
-    });
-  });
-
-  mainEl.querySelectorAll('[data-add-size]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const [drinkId, sizeCode] = btn.dataset.addSize.split('::');
-      addToCart(drinkId, sizeCode);
-    });
-  });
-
-  mainEl.querySelectorAll('[data-dec-size]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const [drinkId, sizeCode] = btn.dataset.decSize.split('::');
-      decrementSizeInCart(drinkId, sizeCode);
-    });
-  });
-
-  mainEl.querySelectorAll('[data-view-recipe]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const dId = btn.dataset.viewRecipe;
-      const drink = store.getDrinkById(dId);
-      const firstInCart = ui.cart.find((l) => l.drinkId === dId);
-      const defaultSize = firstInCart ? firstInCart.sizeCode : store.getDrinkSizes(drink)[0]?.code;
-      openRecipeSheet(dId, defaultSize);
+      mainEl.querySelectorAll('[data-cat]').forEach((c) => c.classList.toggle('active', c.dataset.cat === ui.posCategory));
+      renderPosResults();
     });
   });
 }
@@ -1169,17 +1207,13 @@ function openExpenseModal() {
 function renderRecipesTab() {
   const drinks = store.getDrinks();
   const toppings = store.getToppings();
-  const q = ui.recipeSearch.trim().toLowerCase();
-  const filtered = drinks.filter((d) =>
-    !q || d.name.toLowerCase().includes(q) || d.category.toLowerCase().includes(q)
-  );
   const restricted = isStaffRestricted();
 
   mainEl.innerHTML = `
     <div class="search-row">
       <div class="search-box">
         <span>🔍</span>
-        <input id="rec-search-input" type="search" placeholder="Tra cứu công thức (${drinks.length} món)..." value="${esc(ui.recipeSearch)}" />
+        <input id="rec-search-input" type="search" autocomplete="off" placeholder="Tìm không dấu: xoai, oi, cf, ts (${drinks.length} món)..." value="${esc(ui.recipeSearch)}" />
       </div>
       ${!restricted ? `<button id="btn-new-drink" class="icon-btn" type="button" title="Thêm món">＋</button>` : ''}
     </div>
@@ -1190,87 +1224,97 @@ function renderRecipesTab() {
       </div>
     </div>
 
-    ${filtered.length === 0 ? `
-      <div class="card empty-state">
-        <div class="empty-state-ico">📖</div>
-        <div>Chưa có công thức nào khớp từ khóa.</div>
-      </div>
-    ` : filtered.map((d) => {
-      const sizes = store.getDrinkSizes(d);
-      return `
-        <div class="card" style="padding:12px 13px;">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-            <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-              <div class="drink-emoji" style="background:${esc(d.color || '#1E3A2F')}1A;flex-shrink:0;">${esc(d.emoji || '🥤')}</div>
-              <div style="min-width:0;">
-                <div class="list-item-title">${esc(d.name)}</div>
-                <div class="list-item-sub">${esc(d.category)} · ${sizes.map((s) => `${s.code}: ${formatShortVND(s.price)}`).join(' · ')}</div>
+    <div id="rec-results"></div>
+  `;
+
+  const renderRecResults = () => {
+    const resEl = document.getElementById('rec-results');
+    if (!resEl) return;
+    const filtered = store.getDrinks().filter((d) => drinkMatchesQuery(d, ui.recipeSearch));
+    const hasQuery = Boolean(ui.recipeSearch.trim());
+
+    resEl.innerHTML = `
+      ${filtered.length === 0 ? `
+        <div class="card empty-state">
+          <div class="empty-state-ico">📖</div>
+          <div>Chưa có công thức nào khớp từ khóa.</div>
+        </div>
+      ` : filtered.map((d) => {
+        const sizes = store.getDrinkSizes(d);
+        return `
+          <div class="card" style="padding:12px 13px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+              <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                <div class="drink-emoji" style="background:${esc(d.color || '#1E3A2F')}1A;flex-shrink:0;">${esc(d.emoji || '🥤')}</div>
+                <div style="min-width:0;">
+                  <div class="list-item-title">${esc(d.name)}</div>
+                  <div class="list-item-sub">${esc(d.category)} · ${sizes.map((s) => `${s.code}: ${formatShortVND(s.price)}`).join(' · ')}</div>
+                </div>
               </div>
             </div>
-          </div>
 
-          <div style="display:grid;grid-template-columns:repeat(${Math.min(sizes.length, 2)}, 1fr);gap:6px;margin-top:9px;">
-            ${sizes.map((s) => {
-              const bd = store.getSizeCostBreakdown(d, s.code);
-              return `
-                <div style="padding:7px 9px;background:var(--bg);border-radius:10px;font-size:12px;">
-                  <div style="display:flex;justify-content:space-between;font-weight:800;color:var(--primary);">
-                    <span>Size ${esc(s.code)} (${esc(s.volume)})</span>
-                    <span>${formatShortVND(s.price)}</span>
-                  </div>
-                  ${!restricted ? `
-                    <div style="color:var(--text-muted);margin-top:2px;">
-                      Vốn ${formatShortVND(bd.totalCost)} · <strong style="color:var(--success);">Lãi ${bd.marginPct}%</strong>
+            <div style="display:grid;grid-template-columns:repeat(${Math.min(sizes.length, 2)}, 1fr);gap:6px;margin-top:9px;">
+              ${sizes.map((s) => {
+                const bd = store.getSizeCostBreakdown(d, s.code);
+                return `
+                  <div style="padding:7px 9px;background:var(--bg);border-radius:10px;font-size:12px;">
+                    <div style="display:flex;justify-content:space-between;font-weight:800;color:var(--primary);">
+                      <span>Size ${esc(s.code)} (${esc(s.volume)})</span>
+                      <span>${formatShortVND(s.price)}</span>
                     </div>
-                  ` : ''}
-                </div>
-              `;
-            }).join('')}
-          </div>
-
-          <div style="display:flex;gap:8px;margin-top:9px;">
-            <button class="btn btn-soft btn-sm" data-open-recipe="${esc(d.id)}" type="button" style="flex:1;">📖 Xem cách pha từng size</button>
-            ${!restricted ? `<button class="btn btn-ghost btn-sm" data-edit-drink="${esc(d.id)}" type="button">✏️ Sửa</button>` : ''}
-          </div>
-        </div>
-      `;
-    }).join('')}
-
-    ${!q ? `
-      <div class="card">
-        <div class="card-header">
-          <h3 class="card-title">🧋 Bảng Topping Dẻ Cafe (${toppings.length} loại)</h3>
-        </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
-          ${toppings.map((t) => `
-            <div style="background:var(--bg);border-radius:10px;padding:7px 9px;font-size:12.5px;display:flex;justify-content:space-between;align-items:center;">
-              <span style="font-weight:600;">${esc(t.name)}</span>
-              <strong style="color:var(--accent);">${formatShortVND(t.price)}</strong>
+                    ${!restricted ? `
+                      <div style="color:var(--text-muted);margin-top:2px;">
+                        Vốn ${formatShortVND(bd.totalCost)} · <strong style="color:var(--success);">Lãi ${bd.marginPct}%</strong>
+                      </div>
+                    ` : ''}
+                  </div>
+                `;
+              }).join('')}
             </div>
-          `).join('')}
+
+            <div style="display:flex;gap:8px;margin-top:9px;">
+              <button class="btn btn-soft btn-sm" data-open-recipe="${esc(d.id)}" type="button" style="flex:1;">📖 Xem cách pha từng size</button>
+              ${!restricted ? `<button class="btn btn-ghost btn-sm" data-edit-drink="${esc(d.id)}" type="button">✏️ Sửa</button>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('')}
+
+      ${!hasQuery ? `
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">🧋 Bảng Topping Dẻ Cafe (${toppings.length} loại)</h3>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+            ${toppings.map((t) => `
+              <div style="background:var(--bg);border-radius:10px;padding:7px 9px;font-size:12.5px;display:flex;justify-content:space-between;align-items:center;">
+                <span style="font-weight:600;">${esc(t.name)}</span>
+                <strong style="color:var(--accent);">${formatShortVND(t.price)}</strong>
+              </div>
+            `).join('')}
+          </div>
         </div>
-      </div>
-    ` : ''}
-  `;
+      ` : ''}
+    `;
+
+    resEl.querySelectorAll('[data-open-recipe]').forEach((b) => {
+      b.addEventListener('click', () => openRecipeSheet(b.dataset.openRecipe));
+    });
+    resEl.querySelectorAll('[data-edit-drink]').forEach((b) => {
+      b.addEventListener('click', () => openDrinkEditor(b.dataset.editDrink));
+    });
+  };
+
+  renderRecResults();
 
   const searchInput = document.getElementById('rec-search-input');
   searchInput.addEventListener('input', (e) => {
     ui.recipeSearch = e.target.value;
-    const pos = searchInput.selectionStart;
-    renderRecipesTab();
-    const next = document.getElementById('rec-search-input');
-    if (next) { next.focus(); next.setSelectionRange(pos, pos); }
+    renderRecResults();
   });
 
   const addBtn = document.getElementById('btn-new-drink');
   if (addBtn) addBtn.addEventListener('click', () => openDrinkEditor(null));
-
-  mainEl.querySelectorAll('[data-open-recipe]').forEach((b) => {
-    b.addEventListener('click', () => openRecipeSheet(b.dataset.openRecipe));
-  });
-  mainEl.querySelectorAll('[data-edit-drink]').forEach((b) => {
-    b.addEventListener('click', () => openDrinkEditor(b.dataset.editDrink));
-  });
 }
 
 // --- Drink & Per-Size Recipe Editor ---
@@ -1598,10 +1642,6 @@ function renderIngredientsTab() {
 
   const allIngs = store.getIngredients();
   const drinks = store.getDrinks();
-  const q = ui.ingSearch.trim().toLowerCase();
-  const filtered = allIngs.filter((ig) =>
-    !q || ig.name.toLowerCase().includes(q) || ig.category.toLowerCase().includes(q)
-  );
 
   const usageCount = new Map();
   for (const d of drinks) {
@@ -1616,7 +1656,7 @@ function renderIngredientsTab() {
     <div class="search-row">
       <div class="search-box">
         <span>🔍</span>
-        <input id="ing-search-input" type="search" placeholder="Tìm nguyên liệu (${allIngs.length} loại)..." value="${esc(ui.ingSearch)}" />
+        <input id="ing-search-input" type="search" autocomplete="off" placeholder="Tìm nguyên liệu không dấu (${allIngs.length} loại)..." value="${esc(ui.ingSearch)}" />
       </div>
       <button id="btn-new-ing" class="icon-btn" type="button" title="Thêm nguyên liệu">＋</button>
     </div>
@@ -1627,42 +1667,50 @@ function renderIngredientsTab() {
       </div>
     </div>
 
-    <div class="card">
-      ${filtered.length === 0 ? '<div class="empty-state">Chưa có nguyên liệu nào.</div>' : filtered.map((ig) => {
-        const unitPrice = store.getIngredientUnitPrice(ig);
-        const usedIn = usageCount.get(ig.id) || 0;
-        const unitPriceFmt = unitPrice >= 100 ? `${Math.round(unitPrice).toLocaleString('vi-VN')}đ` : `${unitPrice.toFixed(1).replace(/\.0$/, '')}đ`;
-        return `
-          <div class="list-item" data-edit-ing="${esc(ig.id)}" style="cursor:pointer;">
-            <div class="list-item-main">
-              <div class="list-item-title">${esc(ig.name)}</div>
-              <div class="list-item-sub">
-                Mua ${formatVND(ig.packPrice)} / ${fmtNum(ig.packQty)} ${esc(ig.unit)} · ${usedIn} món dùng
-              </div>
-            </div>
-            <div style="text-align:right;flex-shrink:0;">
-              <div style="font-weight:800;color:var(--primary);font-size:14px;">${unitPriceFmt} / ${esc(ig.unit)}</div>
-              <span class="pill-tag">${esc(ig.category)}</span>
+    <div id="ing-results" class="card"></div>
+  `;
+
+  const renderIngResults = () => {
+    const resEl = document.getElementById('ing-results');
+    if (!resEl) return;
+    const filtered = store.getIngredients().filter((ig) =>
+      matchesVN(`${ig.name} ${ig.category} ${ig.note || ''}`, ui.ingSearch)
+    );
+
+    resEl.innerHTML = filtered.length === 0 ? '<div class="empty-state">Chưa có nguyên liệu nào khớp từ khóa.</div>' : filtered.map((ig) => {
+      const unitPrice = store.getIngredientUnitPrice(ig);
+      const usedIn = usageCount.get(ig.id) || 0;
+      const unitPriceFmt = unitPrice >= 100 ? `${Math.round(unitPrice).toLocaleString('vi-VN')}đ` : `${unitPrice.toFixed(1).replace(/\.0$/, '')}đ`;
+      return `
+        <div class="list-item" data-edit-ing="${esc(ig.id)}" style="cursor:pointer;">
+          <div class="list-item-main">
+            <div class="list-item-title">${esc(ig.name)}</div>
+            <div class="list-item-sub">
+              Mua ${formatVND(ig.packPrice)} / ${fmtNum(ig.packQty)} ${esc(ig.unit)} · ${usedIn} món dùng
             </div>
           </div>
-        `;
-      }).join('')}
-    </div>
-  `;
+          <div style="text-align:right;flex-shrink:0;">
+            <div style="font-weight:800;color:var(--primary);font-size:14px;">${unitPriceFmt} / ${esc(ig.unit)}</div>
+            <span class="pill-tag">${esc(ig.category)}</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    resEl.querySelectorAll('[data-edit-ing]').forEach((row) => {
+      row.addEventListener('click', () => openIngredientEditor(row.dataset.editIng));
+    });
+  };
+
+  renderIngResults();
 
   const searchInput = document.getElementById('ing-search-input');
   searchInput.addEventListener('input', (e) => {
     ui.ingSearch = e.target.value;
-    const pos = searchInput.selectionStart;
-    renderIngredientsTab();
-    const next = document.getElementById('ing-search-input');
-    if (next) { next.focus(); next.setSelectionRange(pos, pos); }
+    renderIngResults();
   });
 
   document.getElementById('btn-new-ing').addEventListener('click', () => openIngredientEditor(null));
-  mainEl.querySelectorAll('[data-edit-ing]').forEach((row) => {
-    row.addEventListener('click', () => openIngredientEditor(row.dataset.editIng));
-  });
 }
 
 function openIngredientEditor(ingId) {
@@ -2234,7 +2282,9 @@ document.getElementById('btn-sync-pill').addEventListener('click', async () => {
 
 store.subscribe(() => {
   renderHeader();
-  if (sheetContainer.classList.contains('hidden')) {
+  const activeTag = document.activeElement?.tagName;
+  const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA';
+  if (sheetContainer.classList.contains('hidden') && !isTyping) {
     renderCurrentTab();
     renderFloatingCart();
   }
