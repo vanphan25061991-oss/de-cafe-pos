@@ -45,7 +45,8 @@ export function createSeedData() {
     { id: 'ing_siroluu', name: 'Siro lựu đỏ', category: 'Siro & Đường', unit: 'ml', packQty: 750, packPrice: 145000, note: 'Chai 750ml', updatedAt: baseTime, deletedAt: null },
     { id: 'ing_mutoi', name: 'Mứt ổi hồng', category: 'Siro & Đường', unit: 'ml', packQty: 1000, packPrice: 115000, note: 'Chai 1L', updatedAt: baseTime, deletedAt: null },
     { id: 'ing_mutbuoi', name: 'Mứt bưởi mật ong', category: 'Siro & Đường', unit: 'ml', packQty: 1000, packPrice: 125000, note: 'Hũ 1kg', updatedAt: baseTime, deletedAt: null },
-    { id: 'ing_chanhtac', name: 'Chanh / Tắc tươi', category: 'Siro & Đường', unit: 'trái', packQty: 50, packPrice: 30000, note: 'Tính theo trái', updatedAt: baseTime, deletedAt: null },
+    { id: 'ing_chanh', name: 'Chanh tươi', category: 'Siro & Đường', unit: 'trái', packQty: 50, packPrice: 30000, note: 'Tính theo trái', updatedAt: baseTime, deletedAt: null },
+    { id: 'ing_tac', name: 'Tắc tươi', category: 'Siro & Đường', unit: 'trái', packQty: 50, packPrice: 25000, note: 'Tính theo trái', updatedAt: baseTime, deletedAt: null },
 
     // Topping & Bánh
     { id: 'ing_tctrang', name: 'Trân châu trắng', category: 'Topping & Trái cây', unit: 'g', packQty: 2000, packPrice: 110000, note: 'Túi 2kg', updatedAt: baseTime, deletedAt: null },
@@ -117,8 +118,8 @@ export function createSeedData() {
   const drinks = [
     // ==================== 1. TRÀ (9 món) ====================
     mkDrink('drk_tra_chanhtac', 'Trà chanh/tắc mật ong', 'Trà', '🍋', '#D4A373', [
-      sz('L', 15000, [['ing_tralai', 180], ['ing_matong', 20], ['ing_duongnuoc', 22], ['ing_chanhtac', 3]]),
-      sz('XL', 20000, [['ing_tralai', 260], ['ing_matong', 28], ['ing_duongnuoc', 32], ['ing_chanhtac', 4]])
+      sz('L', 15000, [['ing_tralai', 180], ['ing_matong', 20], ['ing_duongnuoc', 22], ['ing_chanh', 1]]),
+      sz('XL', 20000, [['ing_tralai', 260], ['ing_matong', 28], ['ing_duongnuoc', 32], ['ing_chanh', 1.5]])
     ], [
       'Rót cốt trà lài + mật ong + nước đường vào bình shaker theo đúng size.',
       'Vắt nước cốt chanh hoặc tắc tươi (bỏ hạt), thêm đá lắc đều 8 giây.',
@@ -126,8 +127,8 @@ export function createSeedData() {
     ]),
 
     mkDrink('drk_tra_tac_tx', 'Trà tắc thái xanh', 'Trà', '🍈', '#52B788', [
-      sz('L', 18000, [['ing_thaixanh', 180], ['ing_duongnuoc', 32], ['ing_chanhtac', 3]]),
-      sz('XL', 25000, [['ing_thaixanh', 260], ['ing_duongnuoc', 45], ['ing_chanhtac', 4]])
+      sz('L', 18000, [['ing_thaixanh', 180], ['ing_duongnuoc', 32], ['ing_tac', 3]]),
+      sz('XL', 25000, [['ing_thaixanh', 260], ['ing_duongnuoc', 45], ['ing_tac', 4]])
     ], [
       'Cho cốt trà Thái Xanh + nước đường vào bình shaker.',
       'Vắt nước cốt tắc tươi (bỏ hạt), thêm đá lắc mạnh tạo bọt mịn.',

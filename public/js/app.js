@@ -21,6 +21,7 @@ const ui = {
   reportStaffFilter: 'Tất cả',
   recipeSearch: '',
   ingSearch: '',
+  ingCategory: 'Tất cả',
   syncStatus: sync.status
 };
 
@@ -1433,8 +1434,8 @@ function openDrinkEditor(drinkId) {
 
       <div class="field">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-          <label style="margin:0;">Định lượng 1 ly Size ${esc(activeSz.code)} (bấm ▲▼ để đổi thứ tự)</label>
-          <button class="btn btn-soft btn-sm" id="btn-add-rec-row" type="button">+ Nguyên liệu</button>
+          <label style="margin:0;">Định lượng 1 ly Size ${esc(activeSz.code)} (bấm tên để tìm nhanh)</label>
+          <button class="btn btn-soft btn-sm" id="btn-add-rec-row" type="button">🔍 + Nguyên liệu</button>
         </div>
         <div>
           ${activeSz.recipe.map((row, idx) => {
@@ -1442,6 +1443,7 @@ function openDrinkEditor(drinkId) {
             const rowCost = Math.round(store.getIngredientUnitPrice(ing) * (Number(row.qty) || 0));
             const isFirst = idx === 0;
             const isLast = idx === activeSz.recipe.length - 1;
+            const ingLabel = ing ? `${ing.name} (${ing.unit})` : 'Chọn nguyên liệu...';
             return `
               <div class="editor-ing-row">
                 <div class="ing-order-col">
@@ -1449,9 +1451,10 @@ function openDrinkEditor(drinkId) {
                   <button class="ing-move-btn" data-rec-down="${idx}" type="button" aria-label="Di chuyển xuống" ${isLast ? 'disabled' : ''}>▼</button>
                 </div>
                 <div style="min-width:0;">
-                  <select data-rec-ing="${idx}" style="padding:8px 6px;font-size:16px;">
-                    ${ingredients.map((ig) => `<option value="${esc(ig.id)}" ${ig.id === row.ingredientId ? 'selected' : ''}>${esc(ig.name)} (${esc(ig.unit)})</option>`).join('')}
-                  </select>
+                  <button class="ing-picker-btn" data-open-ing-picker="${idx}" type="button">
+                    <span>${esc(ingLabel)}</span>
+                    <em style="font-style:normal;opacity:0.65;flex-shrink:0;">▾</em>
+                  </button>
                   <div style="font-size:11px;color:var(--text-muted);margin-top:3px;display:flex;justify-content:space-between;" data-rec-cost="${idx}">
                     <span>#${idx + 1} · ≈ ${formatVND(rowCost)}</span>
                   </div>
@@ -1542,11 +1545,93 @@ function openDrinkEditor(drinkId) {
           });
         });
 
-        el.querySelectorAll('[data-rec-ing]').forEach((sel) => {
-          sel.addEventListener('change', (e) => {
-            getActiveSize().recipe[Number(sel.dataset.recIng)].ingredientId = e.target.value;
-            updateLiveBanner();
+        const openIngredientPickerOverlay = (targetRowIdx) => {
+          const allIngs = store.getIngredients();
+          let pickerQuery = '';
+          let pickerCat = 'Tất cả';
+          const currentIngId = targetRowIdx !== null ? getActiveSize().recipe[targetRowIdx]?.ingredientId : null;
+
+          const overlay = document.createElement('div');
+          overlay.className = 'ing-picker-overlay';
+          overlay.innerHTML = `
+            <div class="sheet-header" style="padding-top:14px;">
+              <h2 class="sheet-title">${targetRowIdx === null ? '🔍 Thêm nguyên liệu vào công thức' : '🔍 Đổi nguyên liệu'}</h2>
+              <button class="sheet-close" id="btn-close-ing-picker" type="button" aria-label="Đóng">✕</button>
+            </div>
+            <div style="padding:10px 16px 4px;">
+              <div class="search-box" style="margin-bottom:8px;">
+                <span>🔍</span>
+                <input id="ing-picker-search" type="search" autocomplete="off" placeholder="Gõ không dấu: tac, chanh, sua, ly, da..." />
+              </div>
+              <div class="chip-strip" id="ing-picker-cats" style="margin-bottom:4px;">
+                ${['Tất cả', ...ING_CATEGORIES].map((c) => `
+                  <button class="chip ${c === pickerCat ? 'active' : ''}" data-pcat="${esc(c)}" type="button">${esc(c)}</button>
+                `).join('')}
+              </div>
+            </div>
+            <div class="ing-picker-list" id="ing-picker-list"></div>
+          `;
+          el.appendChild(overlay);
+
+          const renderPickerList = () => {
+            const listEl = overlay.querySelector('#ing-picker-list');
+            const filtered = allIngs.filter((ig) => {
+              if (pickerCat !== 'Tất cả' && ig.category !== pickerCat) return false;
+              return matchesVN(`${ig.name} ${ig.category} ${ig.unit} ${ig.note || ''}`, pickerQuery);
+            });
+            listEl.innerHTML = filtered.length === 0
+              ? '<div class="empty-state">Không tìm thấy nguyên liệu nào khớp từ khóa.</div>'
+              : filtered.map((ig) => {
+                  const up = store.getIngredientUnitPrice(ig);
+                  const upFmt = up >= 100 ? `${Math.round(up).toLocaleString('vi-VN')}đ` : `${up.toFixed(1).replace(/\.0$/, '')}đ`;
+                  const isSel = ig.id === currentIngId;
+                  return `
+                    <button type="button" class="ing-picker-item ${isSel ? 'selected' : ''}" data-choose-ing="${esc(ig.id)}">
+                      <div style="min-width:0;">
+                        <div style="font-weight:700;font-size:14.5px;color:var(--text);">${isSel ? '✓ ' : ''}${esc(ig.name)}</div>
+                        <div style="font-size:12px;color:var(--text-muted);">${esc(ig.category)} · ${upFmt}/${esc(ig.unit)}</div>
+                      </div>
+                      <span class="pill-tag accent">${esc(ig.unit)}</span>
+                    </button>
+                  `;
+                }).join('');
+
+            listEl.querySelectorAll('[data-choose-ing]').forEach((itemBtn) => {
+              itemBtn.addEventListener('click', () => {
+                const chosenId = itemBtn.dataset.chooseIng;
+                const chosenIng = store.getIngredientById(chosenId);
+                if (targetRowIdx === null) {
+                  const defaultQty = chosenIng && ['ml', 'g'].includes(chosenIng.unit) ? 20 : 1;
+                  getActiveSize().recipe.push({ ingredientId: chosenId, qty: defaultQty });
+                } else {
+                  getActiveSize().recipe[targetRowIdx].ingredientId = chosenId;
+                }
+                overlay.remove();
+                renderEditor();
+              });
+            });
+          };
+
+          renderPickerList();
+
+          overlay.querySelector('#btn-close-ing-picker').addEventListener('click', () => overlay.remove());
+          const searchEl = overlay.querySelector('#ing-picker-search');
+          searchEl.addEventListener('input', (e) => {
+            pickerQuery = e.target.value;
+            renderPickerList();
           });
+          overlay.querySelectorAll('[data-pcat]').forEach((cBtn) => {
+            cBtn.addEventListener('click', () => {
+              pickerCat = cBtn.dataset.pcat;
+              overlay.querySelectorAll('[data-pcat]').forEach((x) => x.classList.toggle('active', x.dataset.pcat === pickerCat));
+              renderPickerList();
+            });
+          });
+          setTimeout(() => searchEl.focus(), 60);
+        };
+
+        el.querySelectorAll('[data-open-ing-picker]').forEach((btn) => {
+          btn.addEventListener('click', () => openIngredientPickerOverlay(Number(btn.dataset.openIngPicker)));
         });
 
         el.querySelectorAll('[data-rec-qty]').forEach((inp) => {
@@ -1587,8 +1672,7 @@ function openDrinkEditor(drinkId) {
 
         document.getElementById('btn-add-rec-row').addEventListener('click', () => {
           if (ingredients.length === 0) return showToast('Hãy tạo nguyên liệu trước ở tab Nguyên liệu');
-          getActiveSize().recipe.push({ ingredientId: ingredients[0].id, qty: 10 });
-          renderEditor();
+          openIngredientPickerOverlay(null);
         });
 
         const delBtn = document.getElementById('btn-del-drink');
@@ -1652,13 +1736,25 @@ function renderIngredientsTab() {
     for (const id of usedIds) usageCount.set(id, (usageCount.get(id) || 0) + 1);
   }
 
+  const catCounts = new Map();
+  for (const ig of allIngs) catCounts.set(ig.category, (catCounts.get(ig.category) || 0) + 1);
+  const ingCats = ['Tất cả', ...ING_CATEGORIES.filter((c) => catCounts.has(c)), ...Array.from(catCounts.keys()).filter((c) => !ING_CATEGORIES.includes(c))];
+  if (!ingCats.includes(ui.ingCategory)) ui.ingCategory = 'Tất cả';
+
   mainEl.innerHTML = `
     <div class="search-row">
       <div class="search-box">
         <span>🔍</span>
-        <input id="ing-search-input" type="search" autocomplete="off" placeholder="Tìm nguyên liệu không dấu (${allIngs.length} loại)..." value="${esc(ui.ingSearch)}" />
+        <input id="ing-search-input" type="search" autocomplete="off" placeholder="Tìm nhanh: tac, chanh, sua, ly (${allIngs.length} loại)..." value="${esc(ui.ingSearch)}" />
       </div>
       <button id="btn-new-ing" class="icon-btn" type="button" title="Thêm nguyên liệu">＋</button>
+    </div>
+
+    <div class="chip-strip">
+      ${ingCats.map((c) => {
+        const cnt = c === 'Tất cả' ? allIngs.length : (catCounts.get(c) || 0);
+        return `<button class="chip ${c === ui.ingCategory ? 'active' : ''}" data-ing-cat="${esc(c)}" type="button">${esc(c)} (${cnt})</button>`;
+      }).join('')}
     </div>
 
     <div class="card" style="background:var(--primary-soft);border-color:rgba(30,58,47,0.16);padding:11px 13px;">
@@ -1673,9 +1769,10 @@ function renderIngredientsTab() {
   const renderIngResults = () => {
     const resEl = document.getElementById('ing-results');
     if (!resEl) return;
-    const filtered = store.getIngredients().filter((ig) =>
-      matchesVN(`${ig.name} ${ig.category} ${ig.note || ''}`, ui.ingSearch)
-    );
+    const filtered = store.getIngredients().filter((ig) => {
+      if (ui.ingCategory !== 'Tất cả' && ig.category !== ui.ingCategory) return false;
+      return matchesVN(`${ig.name} ${ig.category} ${ig.note || ''}`, ui.ingSearch);
+    });
 
     resEl.innerHTML = filtered.length === 0 ? '<div class="empty-state">Chưa có nguyên liệu nào khớp từ khóa.</div>' : filtered.map((ig) => {
       const unitPrice = store.getIngredientUnitPrice(ig);
@@ -1708,6 +1805,14 @@ function renderIngredientsTab() {
   searchInput.addEventListener('input', (e) => {
     ui.ingSearch = e.target.value;
     renderIngResults();
+  });
+
+  mainEl.querySelectorAll('[data-ing-cat]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ui.ingCategory = btn.dataset.ingCat;
+      mainEl.querySelectorAll('[data-ing-cat]').forEach((x) => x.classList.toggle('active', x.dataset.ingCat === ui.ingCategory));
+      renderIngResults();
+    });
   });
 
   document.getElementById('btn-new-ing').addEventListener('click', () => openIngredientEditor(null));

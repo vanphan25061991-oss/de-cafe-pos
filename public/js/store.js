@@ -33,6 +33,72 @@ export class PosStore {
     this.listeners = new Set();
     this.changeCallbacks = new Set();
     this.state = this._loadInitial();
+    this._migrateSplitChanhTac();
+  }
+
+  _migrateSplitChanhTac() {
+    const oldIng = this.state.ingredients.find((i) => i.id === 'ing_chanhtac');
+    const hasChanh = this.state.ingredients.some((i) => i.id === 'ing_chanh');
+    const hasTac = this.state.ingredients.some((i) => i.id === 'ing_tac');
+    if ((!oldIng || oldIng.deletedAt) && hasChanh && hasTac) return;
+
+    const now = new Date().toISOString();
+    let changed = false;
+
+    if (!hasChanh) {
+      this.state.ingredients.push({
+        id: 'ing_chanh',
+        name: 'Chanh tươi',
+        category: 'Siro & Đường',
+        unit: 'trái',
+        packQty: 50,
+        packPrice: 30000,
+        note: 'Tính theo trái',
+        updatedAt: now,
+        deletedAt: null
+      });
+      changed = true;
+    }
+    if (!hasTac) {
+      this.state.ingredients.push({
+        id: 'ing_tac',
+        name: 'Tắc tươi',
+        category: 'Siro & Đường',
+        unit: 'trái',
+        packQty: 50,
+        packPrice: 25000,
+        note: 'Tính theo trái',
+        updatedAt: now,
+        deletedAt: null
+      });
+      changed = true;
+    }
+    if (oldIng && !oldIng.deletedAt) {
+      oldIng.deletedAt = now;
+      oldIng.updatedAt = now;
+      changed = true;
+    }
+
+    for (const d of this.state.drinks) {
+      if (d.deletedAt) continue;
+      let drinkModified = false;
+      const preferTac = d.id === 'drk_tra_tac_tx' || (d.name.toLowerCase().includes('tắc') && !d.name.toLowerCase().includes('chanh'));
+      const replacementId = preferTac ? 'ing_tac' : 'ing_chanh';
+      for (const s of this.getDrinkSizes(d)) {
+        for (const r of s.recipe || []) {
+          if (r.ingredientId === 'ing_chanhtac') {
+            r.ingredientId = replacementId;
+            drinkModified = true;
+          }
+        }
+      }
+      if (drinkModified) {
+        d.updatedAt = now;
+        changed = true;
+      }
+    }
+
+    if (changed) this._persist();
   }
 
   _loadInitial() {
