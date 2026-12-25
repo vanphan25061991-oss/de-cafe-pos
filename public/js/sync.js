@@ -195,7 +195,7 @@ export class SyncEngine {
       throw new Error(`Supabase pull lỗi (${pullRes.status}): ${txt.slice(0, 120)}`);
     }
     const remoteRows = await pullRes.json();
-    const remoteCollections = { ingredients: [], toppings: [], drinks: [], orders: [], expenses: [] };
+    const remoteCollections = { ingredients: [], toppings: [], staff: [], drinks: [], orders: [], expenses: [] };
     const remoteTimeMap = new Map();
 
     for (const row of remoteRows) {
@@ -212,7 +212,7 @@ export class SyncEngine {
     // 2. Push any local records newer than remote (or missing from remote)
     const localPayload = this.store.getSyncPayload();
     const toUpsert = [];
-    for (const col of ['ingredients', 'toppings', 'drinks', 'orders', 'expenses']) {
+    for (const col of ['ingredients', 'toppings', 'staff', 'drinks', 'orders', 'expenses']) {
       for (const rec of localPayload[col]) {
         const localMs = new Date(rec.updatedAt || 0).getTime();
         const remMs = remoteTimeMap.get(`${col}:${rec.id}`) ?? -1;

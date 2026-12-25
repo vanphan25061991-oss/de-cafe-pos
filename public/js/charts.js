@@ -25,7 +25,7 @@ export function renderBarChartSVG(series, metric = 'cups') {
     const x = 10 + i * slotW + (slotW - barW) / 2;
     const y = padTop + (chartH - h);
     const isPeak = v > 0 && v === maxVal;
-    const fill = v === 0 ? '#EAE3DA' : (isPeak ? '#D9772B' : '#1E3A2F');
+    const fill = v === 0 ? 'var(--surface-alt)' : (isPeak ? 'var(--accent)' : 'var(--primary)');
 
     const valLabel = v > 0
       ? (metric === 'cups' ? `${v}` : formatShortVND(v))
@@ -40,7 +40,7 @@ export function renderBarChartSVG(series, metric = 'cups') {
         <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="5" fill="${fill}">
           <title>${s.fullDate || s.label}: ${s.cups} ly · ${formatShortVND(s.revenue)}</title>
         </rect>
-        ${showVal ? `<text x="${(x + barW / 2).toFixed(1)}" y="${(y - 5).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="${isPeak ? '#B45309' : '#1E3A2F'}">${valLabel}</text>` : ''}
+        ${showVal ? `<text x="${(x + barW / 2).toFixed(1)}" y="${(y - 5).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="${isPeak ? 'var(--accent)' : 'var(--primary)'}">${valLabel}</text>` : ''}
         ${showLabel ? `<text x="${(x + barW / 2).toFixed(1)}" y="${height - 18}" text-anchor="middle" font-size="10" font-weight="600" fill="#6B625B">${labelLines[0]}</text>` : ''}
         ${showLabel && labelLines[1] ? `<text x="${(x + barW / 2).toFixed(1)}" y="${height - 6}" text-anchor="middle" font-size="9.5" fill="#9A8F86">${labelLines[1]}</text>` : ''}
       </g>

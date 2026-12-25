@@ -18,6 +18,7 @@ const ui = {
   reportAnchor: new Date(),
   chartMetric: 'cups',
   rankSort: 'cups',
+  reportStaffFilter: 'Tất cả',
   recipeSearch: '',
   ingSearch: '',
   syncStatus: sync.status
@@ -28,6 +29,23 @@ const DRINK_CATEGORIES = ['Trà', 'Cà phê', 'Trà sữa', 'Cacao', 'Sữa tư�
 const ING_CATEGORIES = ['Cà phê & Trà', 'Sữa & Kem', 'Siro & Đường', 'Topping & Trái cây', 'Bao bì & Đá', 'Khác'];
 const EXPENSE_CATEGORIES = ['Mặt bằng', 'Điện nước', 'Nhân sự', 'Nhập thêm vật tư', 'Marketing', 'Khác'];
 const ALL_SIZE_CODES = ['S', 'M', 'L', 'XL'];
+
+const THEMES = [
+  { id: 'matcha', name: 'Matcha Kem', colors: ['#1E3A2F', '#FAF6F1', '#D9772B'], themeColor: '#1E3A2F' },
+  { id: 'sakura', name: 'Hồng Dâu', colors: ['#9D4463', '#FFF5F7', '#F48FB1'], themeColor: '#9D4463' },
+  { id: 'lavender', name: 'Tím Khoai Môn', colors: ['#5B4B8A', '#F7F4FC', '#B39DDB'], themeColor: '#5B4B8A' },
+  { id: 'sky', name: 'Xanh Trời', colors: ['#2A6073', '#F2F9FC', '#64B5D6'], themeColor: '#2A6073' },
+  { id: 'butter', name: 'Vàng Bơ', colors: ['#7A5622', '#FFFBF0', '#F4C46A'], themeColor: '#7A5622' },
+  { id: 'sage', name: 'Bạc Hà', colors: ['#386650', '#F3FAF6', '#8BC4A8'], themeColor: '#386650' }
+];
+
+function applyTheme(themeId) {
+  const found = THEMES.find((t) => t.id === themeId) || THEMES[0];
+  if (found.id === 'matcha') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', found.id);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', found.themeColor);
+}
 
 const SUPABASE_SQL = `-- Chạy đoạn SQL này 1 lần trong Supabase -> SQL Editor -> Run
 create table if not exists public.soly_records (
@@ -116,8 +134,8 @@ function renderHeader() {
   const settings = store.getSettings();
   document.getElementById('header-shop-name').textContent = settings.shopName || 'Dẻ Cafe';
   document.getElementById('staff-badge').textContent = settings.staffMode
-    ? `🔒 ${settings.staffName || 'Nhân viên'}`
-    : (settings.staffName || 'Chủ quán');
+    ? `🔒 ${settings.staffName || 'Nhân viên'} ▾`
+    : `👤 ${settings.staffName || 'Chủ quán'} ▾`;
 
   const todayRange = store.getPeriodRange('today', new Date());
   const todayRep = store.getReport(todayRange.start, todayRange.end, 'hour');
@@ -991,13 +1009,54 @@ function renderReportsTab() {
       `).join('')}
     </div>
 
+    <!-- Staff Sales Breakdown -->
+    ${rep.staffBreakdown.length > 0 ? `
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">👩‍🍳 Doanh số theo nhân viên</h3>
+          <span class="pill-tag">${rep.staffBreakdown.length} người</span>
+        </div>
+        ${rep.staffBreakdown.map((st, idx) => `
+          <div class="rank-item">
+            <div class="rank-row">
+              <div class="rank-left">
+                <span class="rank-num ${idx === 0 ? 'top1' : ''}">${idx + 1}</span>
+                <div>
+                  <div class="rank-name">${esc(st.name)}</div>
+                  <div class="rank-sub">${st.orders} đơn</div>
+                </div>
+              </div>
+              <div class="rank-right">
+                <div class="rank-cups">${st.cups} ly <span style="font-weight:600;color:var(--text-muted);font-size:12px;">(${st.sharePct}%)</span></div>
+                ${!restricted ? `<div class="rank-sub">Thu ${formatShortVND(st.revenue)} · Lãi +${formatShortVND(st.grossProfit)}</div>` : ''}
+              </div>
+            </div>
+            <div class="bar-track"><div class="bar-fill" style="width:${Math.max(4, st.sharePct)}%"></div></div>
+          </div>
+        `).join('')}
+      </div>
+    ` : ''}
+
     <div class="card">
       <div class="card-header">
         <h3 class="card-title">🧾 Đơn hàng trong kỳ (${rep.orders.length})</h3>
         ${!restricted && rep.orders.length > 0 ? `<button class="btn btn-ghost btn-sm" id="btn-export-csv" type="button">Xuất CSV</button>` : ''}
       </div>
-      ${rep.orders.length === 0 ? '<div class="empty-state">Không có đơn hàng nào trong khoảng thời gian này.</div>' : rep.orders.slice(0, 25).map((o) => renderOrderRowHtml(o, restricted)).join('')}
-      ${rep.orders.length > 25 ? `<div class="section-hint" style="text-align:center;margin-top:8px;">Đang hiện 25/${rep.orders.length} đơn gần nhất. Bấm "Xuất CSV" để xem toàn bộ.</div>` : ''}
+      ${rep.staffBreakdown.length > 1 ? `
+        <div class="chip-strip" style="margin-bottom:8px;">
+          ${['Tất cả', ...rep.staffBreakdown.map((s) => s.name)].map((sn) => `
+            <button class="chip ${ui.reportStaffFilter === sn ? 'active' : ''}" data-rstaff="${esc(sn)}" type="button">${esc(sn)}</button>
+          `).join('')}
+        </div>
+      ` : ''}
+      ${(() => {
+        const filteredOrders = ui.reportStaffFilter === 'Tất cả'
+          ? rep.orders
+          : rep.orders.filter((o) => ((o.staffName || 'Chủ quán').trim() || 'Chủ quán') === ui.reportStaffFilter);
+        if (filteredOrders.length === 0) return '<div class="empty-state">Không có đơn hàng nào khớp bộ lọc.</div>';
+        return filteredOrders.slice(0, 25).map((o) => renderOrderRowHtml(o, restricted)).join('') +
+          (filteredOrders.length > 25 ? `<div class="section-hint" style="text-align:center;margin-top:8px;">Đang hiện 25/${filteredOrders.length} đơn gần nhất. Bấm "Xuất CSV" để xem toàn bộ.</div>` : '');
+      })()}
     </div>
   `;
 
@@ -1019,6 +1078,9 @@ function renderReportsTab() {
   });
   mainEl.querySelectorAll('[data-rsort]').forEach((b) => {
     b.addEventListener('click', () => { ui.rankSort = b.dataset.rsort; renderReportsTab(); });
+  });
+  mainEl.querySelectorAll('[data-rstaff]').forEach((b) => {
+    b.addEventListener('click', () => { ui.reportStaffFilter = b.dataset.rstaff; renderReportsTab(); });
   });
 
   const addExpBtn = document.getElementById('btn-add-expense');
@@ -1666,31 +1728,143 @@ function openIngredientEditor(ingId) {
   });
 }
 
+function openStaffSwitcherSheet() {
+  const s = store.getSettings();
+  const list = store.getStaffList();
+  const restricted = isStaffRestricted();
+
+  const bodyHtml = `
+    <p class="section-hint">Chọn tên người đang đứng quầy trên máy này. Mọi đơn hàng bấm chốt sẽ tự động ghi nhận cho người đó.</p>
+    <div style="display:grid;gap:8px;margin-bottom:14px;">
+      ${list.map((st) => {
+        const isCurrent = st.name === s.staffName;
+        return `
+          <button type="button" data-pick-staff="${esc(st.name)}" class="card" style="margin:0;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;border:2px solid ${isCurrent ? 'var(--primary)' : 'var(--border)'};background:${isCurrent ? 'var(--primary-soft)' : 'var(--surface)'};">
+            <div style="text-align:left;">
+              <div style="font-weight:800;font-size:15px;color:var(--text);">👤 ${esc(st.name)}</div>
+              <div style="font-size:12px;color:var(--text-muted);">${esc(st.role || 'Nhân viên')}</div>
+            </div>
+            ${isCurrent ? '<span class="pill-tag green">Đang trực ✓</span>' : '<span class="pill-tag">Chọn</span>'}
+          </button>
+        `;
+      }).join('')}
+    </div>
+
+    ${!restricted ? `
+      <div class="field" style="margin-bottom:0;">
+        <label>Thêm nhân viên mới nhanh</label>
+        <div style="display:flex;gap:8px;">
+          <input id="quick-add-staff-inp" type="text" placeholder="VD: Bé Vy, Minh, Anh Tuấn..." />
+          <button class="btn btn-primary" id="btn-quick-add-staff" type="button" style="white-space:nowrap;">+ Thêm</button>
+        </div>
+      </div>
+    ` : ''}
+  `;
+
+  openSheet({
+    title: '👥 Chọn nhân viên trực ca',
+    bodyHtml,
+    onMount: (el) => {
+      el.querySelectorAll('[data-pick-staff]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const picked = btn.dataset.pickStaff;
+          store.updateSettings({ staffName: picked });
+          closeSheet();
+          renderAll();
+          showToast(`👤 Đã chuyển sang: ${picked}`);
+        });
+      });
+
+      const addBtn = document.getElementById('btn-quick-add-staff');
+      if (addBtn) {
+        addBtn.addEventListener('click', () => {
+          const inp = document.getElementById('quick-add-staff-inp');
+          const name = inp.value.trim();
+          if (!name) return showToast('Vui lòng nhập tên nhân viên');
+          store.saveStaff({ name, role: 'Nhân viên' });
+          store.updateSettings({ staffName: name });
+          openStaffSwitcherSheet();
+          renderHeader();
+          showToast(`✓ Đã thêm & chọn: ${name}`);
+        });
+      }
+    }
+  });
+}
+
 // =========================================================================
 // TAB 5: CÀI ĐẶT & ĐỒNG BỘ NHIỀU MÁY
 // =========================================================================
 function renderSettingsTab() {
   const s = store.getSettings();
+  const staffList = store.getStaffList();
+  const activeTheme = s.theme || 'matcha';
   const modeLabel = {
-    'local-server': 'Server nội bộ / Self-host (SQLite)',
+    'local-server': 'Server nội bộ / Cloud Render (PostgreSQL / SQLite)',
     'supabase': 'Supabase Cloud (4G/5G nhiều máy)',
     'offline': 'Chỉ lưu trên máy này'
   }[ui.syncStatus.mode] || 'Lưu trên máy';
 
   mainEl.innerHTML = `
+    <!-- Pastel Theme Selector (Per-device preference) -->
     <div class="card">
       <div class="card-header">
-        <h3 class="card-title">🏪 Thông tin quán & thiết bị này</h3>
+        <h3 class="card-title">🎨 Tông màu giao diện (Pastel)</h3>
+        <span class="pill-tag">Riêng máy này</span>
+      </div>
+      <p class="section-hint">Mỗi người tự chọn tông màu mình thích trên iPhone mà không ảnh hưởng máy khác.</p>
+      <div class="theme-grid">
+        ${THEMES.map((t) => `
+          <button type="button" class="theme-card ${activeTheme === t.id ? 'active' : ''}" data-pick-theme="${esc(t.id)}">
+            <div class="theme-swatch">
+              <span style="background:${t.colors[0]};"></span>
+              <span style="background:${t.colors[1]};"></span>
+              <span style="background:${t.colors[2]};"></span>
+            </div>
+            <div class="theme-name">${activeTheme === t.id ? '✓ ' : ''}${esc(t.name)}</div>
+          </button>
+        `).join('')}
+      </div>
+    </div>
+
+    <!-- Staff Roster Management -->
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">👥 Nhân viên & Ca làm việc</h3>
+        <button class="btn btn-soft btn-sm" id="btn-switch-staff-set" type="button">Đổi người trực</button>
+      </div>
+      <div style="background:var(--bg);border-radius:11px;padding:9px 12px;margin-bottom:10px;font-size:13px;">
+        Đang bán trên máy này: <strong style="color:var(--primary);">👤 ${esc(s.staffName || 'Chủ quán')}</strong>
+      </div>
+      ${staffList.map((st) => `
+        <div class="list-item" style="padding:8px 0;">
+          <div class="list-item-main">
+            <div class="list-item-title">${esc(st.name)} ${st.name === s.staffName ? '<span class="pill-tag green" style="margin-left:4px;">Đang chọn</span>' : ''}</div>
+            <div class="list-item-sub">${esc(st.role || 'Nhân viên')}</div>
+          </div>
+          <div style="display:flex;gap:6px;">
+            ${st.name !== s.staffName ? `<button class="btn btn-soft btn-sm" data-set-active-staff="${esc(st.name)}" type="button">Chọn</button>` : ''}
+            ${!s.staffMode && staffList.length > 1 ? `<button class="btn btn-danger btn-sm" data-del-staff="${esc(st.id)}" type="button" style="padding:5px 8px;">✕</button>` : ''}
+          </div>
+        </div>
+      `).join('')}
+      ${!s.staffMode ? `
+        <div style="display:flex;gap:8px;margin-top:10px;">
+          <input id="set-new-staff-name" type="text" placeholder="Nhập tên nhân viên mới..." style="flex:1;border:1.5px solid var(--border);border-radius:11px;padding:9px 12px;font-size:16px;" />
+          <button class="btn btn-primary" id="btn-add-staff-set" type="button" style="white-space:nowrap;">+ Thêm</button>
+        </div>
+      ` : ''}
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">🏪 Thông tin quán</h3>
       </div>
       <div class="field">
         <label>Tên quán</label>
         <input id="set-shop-name" type="text" value="${esc(s.shopName)}" placeholder="Dẻ Cafe" />
       </div>
-      <div class="field">
-        <label>Tên người dùng máy này (gắn lên từng đơn bán)</label>
-        <input id="set-staff-name" type="text" value="${esc(s.staffName)}" placeholder="VD: Chủ quán, NV Quầy..." />
-      </div>
-      <button class="btn btn-primary btn-block" id="btn-save-profile" type="button">Lưu thông tin</button>
+      <button class="btn btn-primary btn-block" id="btn-save-profile" type="button">Lưu tên quán</button>
     </div>
 
     <div class="card">
@@ -1788,13 +1962,54 @@ function renderSettingsTab() {
     ` : ''}
   `;
 
+  mainEl.querySelectorAll('[data-pick-theme]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const themeId = btn.dataset.pickTheme;
+      store.updateSettings({ theme: themeId });
+      applyTheme(themeId);
+      renderSettingsTab();
+      const tObj = THEMES.find((t) => t.id === themeId);
+      showToast(`🎨 Đã đổi sang tông ${tObj ? tObj.name : themeId}`);
+    });
+  });
+
+  document.getElementById('btn-switch-staff-set').addEventListener('click', openStaffSwitcherSheet);
+
+  mainEl.querySelectorAll('[data-set-active-staff]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      store.updateSettings({ staffName: btn.dataset.setActiveStaff });
+      renderAll();
+      showToast(`👤 Đã chuyển sang: ${btn.dataset.setActiveStaff}`);
+    });
+  });
+
+  mainEl.querySelectorAll('[data-del-staff]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!confirm('Xóa nhân viên này khỏi danh sách? (Các đơn cũ của nhân viên vẫn được giữ nguyên trong báo cáo)')) return;
+      store.deleteStaff(btn.dataset.delStaff);
+      renderSettingsTab();
+      showToast('Đã xóa nhân viên');
+    });
+  });
+
+  const addStaffSetBtn = document.getElementById('btn-add-staff-set');
+  if (addStaffSetBtn) {
+    addStaffSetBtn.addEventListener('click', () => {
+      const inp = document.getElementById('set-new-staff-name');
+      const name = inp.value.trim();
+      if (!name) return showToast('Vui lòng nhập tên nhân viên');
+      store.saveStaff({ name, role: 'Nhân viên' });
+      renderSettingsTab();
+      showToast(`✓ Đã thêm nhân viên: ${name}`);
+    });
+  }
+
   document.getElementById('btn-save-profile').addEventListener('click', () => {
     store.updateSettings({
-      shopName: document.getElementById('set-shop-name').value.trim() || 'Dẻ Cafe',
-      staffName: document.getElementById('set-staff-name').value.trim() || 'Chủ quán'
+      shopName: document.getElementById('set-shop-name').value.trim() || 'Dẻ Cafe'
     });
     renderHeader();
-    showToast('✓ Đã lưu thông tin quán');
+    showToast('✓ Đã lưu tên quán');
   });
 
   document.getElementById('toggle-staff-mode').addEventListener('change', (e) => {
@@ -1963,6 +2178,7 @@ document.querySelectorAll('.tab-btn').forEach((btn) => {
 });
 
 document.getElementById('btn-today-orders').addEventListener('click', openTodayOrdersSheet);
+document.getElementById('staff-badge').addEventListener('click', openStaffSwitcherSheet);
 document.getElementById('btn-open-cart').addEventListener('click', openCartSheet);
 document.getElementById('btn-cart-recipes').addEventListener('click', openCartRecipesSheet);
 document.getElementById('btn-quick-checkout').addEventListener('click', () => checkoutCart());
@@ -1996,5 +2212,6 @@ if ('serviceWorker' in navigator) {
   });
 }
 
+applyTheme(store.getSettings().theme || 'matcha');
 renderAll();
 sync.init();

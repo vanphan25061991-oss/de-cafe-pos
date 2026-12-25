@@ -45,6 +45,7 @@ export class PosStore {
           return {
             ingredients: parsed.ingredients || [],
             toppings: Array.isArray(parsed.toppings) ? parsed.toppings : seed.toppings,
+            staff: Array.isArray(parsed.staff) ? parsed.staff : seed.staff,
             drinks: parsed.drinks || [],
             orders: parsed.orders || [],
             expenses: parsed.expenses || [],
@@ -101,6 +102,36 @@ export class PosStore {
 
   getToppingById(id) {
     return (this.state.toppings || []).find((t) => t.id === id);
+  }
+
+  getStaffList() {
+    return (this.state.staff || []).filter((s) => !s.deletedAt);
+  }
+
+  saveStaff(data) {
+    const now = new Date().toISOString();
+    const record = {
+      id: data.id || uid('stf'),
+      name: (data.name || '').trim(),
+      role: (data.role || 'Nhân viên').trim(),
+      updatedAt: now,
+      deletedAt: null
+    };
+    if (!this.state.staff) this.state.staff = [];
+    const idx = this.state.staff.findIndex((x) => x.id === record.id);
+    if (idx >= 0) this.state.staff[idx] = record;
+    else this.state.staff.push(record);
+    this._emit(['staff']);
+    return record;
+  }
+
+  deleteStaff(id) {
+    const item = (this.state.staff || []).find((x) => x.id === id);
+    if (!item) return;
+    const now = new Date().toISOString();
+    item.deletedAt = now;
+    item.updatedAt = now;
+    this._emit(['staff']);
   }
 
   getDrinks() {
@@ -412,13 +443,13 @@ export class PosStore {
       ...seed,
       settings: this.state.settings
     };
-    this._emit(['ingredients', 'toppings', 'drinks', 'orders', 'expenses']);
+    this._emit(['ingredients', 'toppings', 'staff', 'drinks', 'orders', 'expenses']);
   }
 
   // --- Sync Merge (Last-Write-Wins) ---
   mergeRemoteCollections(remote) {
     let changed = false;
-    for (const col of ['ingredients', 'toppings', 'drinks', 'orders', 'expenses']) {
+    for (const col of ['ingredients', 'toppings', 'staff', 'drinks', 'orders', 'expenses']) {
       const incoming = remote[col];
       if (!Array.isArray(incoming) || incoming.length === 0) continue;
       const localMap = new Map((this.state[col] || []).map((item) => [item.id, item]));
@@ -442,6 +473,7 @@ export class PosStore {
     return {
       ingredients: this.state.ingredients,
       toppings: this.state.toppings || [],
+      staff: this.state.staff || [],
       drinks: this.state.drinks,
       orders: this.state.orders,
       expenses: this.state.expenses
@@ -502,6 +534,7 @@ export class PosStore {
 
     const drinkAgg = new Map();
     const sizeAgg = new Map();
+    const staffAgg = new Map();
     const ingAgg = new Map();
 
     for (const o of orders) {
@@ -510,6 +543,14 @@ export class PosStore {
       cogs += Number(o.totalCost) || 0;
       if (o.paymentMethod === 'transfer') transferTotal += Number(o.totalRevenue) || 0;
       else cashTotal += Number(o.totalRevenue) || 0;
+
+      const sName = (o.staffName || 'Chủ quán').trim() || 'Chủ quán';
+      const stCur = staffAgg.get(sName) || { name: sName, orders: 0, cups: 0, revenue: 0, grossProfit: 0 };
+      stCur.orders += 1;
+      stCur.cups += Number(o.totalCups) || 0;
+      stCur.revenue += Number(o.totalRevenue) || 0;
+      stCur.grossProfit += (Number(o.totalRevenue) || 0) - (Number(o.totalCost) || 0);
+      staffAgg.set(sName, stCur);
 
       for (const it of o.items || []) {
         const cur = drinkAgg.get(it.drinkId) || {
@@ -598,10 +639,18 @@ export class PosStore {
       series.push(...dayMap.values());
     }
 
+    const staffBreakdown = Array.from(staffAgg.values())
+      .map((st) => ({
+        ...st,
+        sharePct: totalCups > 0 ? Math.round((st.cups / totalCups) * 100) : 0
+      }))
+      .sort((a, b) => b.cups - a.cups || b.revenue - a.revenue);
+
     return {
       orderCount: orders.length,
       totalCups,
       sizeBreakdown: Object.fromEntries(sizeAgg),
+      staffBreakdown,
       revenue,
       cogs,
       grossProfit,
@@ -637,12 +686,13 @@ export class PosStore {
     this.state = {
       ingredients: data.ingredients,
       toppings: data.toppings || createSeedData().toppings,
+      staff: data.staff || createSeedData().staff,
       drinks: data.drinks,
       orders: data.orders || [],
       expenses: data.expenses || [],
       settings: { ...this.state.settings, ...(data.settings || {}) }
     };
-    this._emit(['ingredients', 'toppings', 'drinks', 'orders', 'expenses']);
+    this._emit(['ingredients', 'toppings', 'staff', 'drinks', 'orders', 'expenses']);
   }
 
   exportOrdersCSV(orders) {

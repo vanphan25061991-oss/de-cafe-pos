@@ -687,16 +687,23 @@ export function createSeedData() {
     }
   ];
 
+  const staff = [
+    { id: 'stf_owner', name: 'Chủ quán', role: 'Chủ quán', updatedAt: baseTime, deletedAt: null },
+    { id: 'stf_1', name: 'NV Ca Sáng', role: 'Nhân viên', updatedAt: baseTime, deletedAt: null },
+    { id: 'stf_2', name: 'NV Ca Chiều', role: 'Nhân viên', updatedAt: baseTime, deletedAt: null }
+  ];
+
   const settings = {
     shopName: 'Dẻ Cafe',
     staffName: 'Chủ quán',
     staffMode: false,
     ownerPin: '1234',
+    theme: 'matcha',
     syncMode: 'auto',
     supabaseUrl: '',
     supabaseKey: '',
     shopCode: 'de-cafe'
   };
 
-  return { ingredients, toppings, drinks, orders, expenses, settings };
+  return { ingredients, toppings, staff, drinks, orders, expenses, settings };
 }
