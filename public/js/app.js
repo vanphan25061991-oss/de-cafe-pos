@@ -501,8 +501,8 @@ function openRecipeSheet(drinkId, initialSizeCode = null) {
         </div>
       ` : ''}
 
-      <h3 style="margin:14px 0 8px;font-size:14px;">📋 Quy trình pha từng bước (1 ly)</h3>
-      ${(drink.steps || []).length === 0 ? '<p class="section-hint">Chưa ghi các bước pha chế.</p>' : `
+      ${(drink.steps || []).length > 0 ? `
+        <h3 style="margin:14px 0 8px;font-size:14px;">📋 Quy trình pha từng bước (1 ly)</h3>
         <ol class="step-list">
           ${drink.steps.map((st, idx) => `
             <li>
@@ -511,7 +511,11 @@ function openRecipeSheet(drinkId, initialSizeCode = null) {
             </li>
           `).join('')}
         </ol>
-      `}
+      ` : (!restricted ? `
+        <button class="btn btn-ghost btn-block btn-sm" id="btn-recipe-add-steps" type="button" style="margin-top:10px;border:1.5px dashed var(--border);background:transparent;color:var(--text-muted);">
+          ＋ Thêm quy trình pha chế (nếu cần)
+        </button>
+      ` : '')}
 
       ${drink.note ? `<div class="tip-box"><strong>💡 Lưu ý pha chế:</strong> ${esc(drink.note)}</div>` : ''}
     `;
@@ -539,6 +543,8 @@ function openRecipeSheet(drinkId, initialSizeCode = null) {
         });
         const editBtn = document.getElementById('btn-recipe-edit');
         if (editBtn) editBtn.addEventListener('click', () => openDrinkEditor(drink.id));
+        const addStepsBtn = document.getElementById('btn-recipe-add-steps');
+        if (addStepsBtn) addStepsBtn.addEventListener('click', () => openDrinkEditor(drink.id, { focusSteps: true }));
       }
     });
   };
@@ -1319,9 +1325,12 @@ function renderRecipesTab() {
 }
 
 // --- Drink & Per-Size Recipe Editor ---
-function openDrinkEditor(drinkId) {
+function openDrinkEditor(drinkId, opts = {}) {
   const existing = drinkId ? store.getDrinkById(drinkId) : null;
   const ingredients = store.getIngredients();
+
+  const initialSteps = existing ? [...(existing.steps || [])] : [];
+  if (opts.focusSteps && initialSteps.length === 0) initialSteps.push('');
 
   const draft = existing ? {
     id: existing.id,
@@ -1329,7 +1338,7 @@ function openDrinkEditor(drinkId) {
     category: existing.category,
     emoji: existing.emoji || '🥤',
     note: existing.note || '',
-    stepsText: (existing.steps || []).join('\n'),
+    steps: initialSteps,
     sizes: store.getDrinkSizes(existing).map((s) => ({
       code: s.code,
       volume: s.volume || SIZE_SPECS[s.code]?.volume || '500ml',
@@ -1342,7 +1351,7 @@ function openDrinkEditor(drinkId) {
     category: 'Trà sữa',
     emoji: '🧋',
     note: '',
-    stepsText: '',
+    steps: initialSteps,
     sizes: [
       { code: 'M', volume: '500ml', price: 25000, recipe: [] },
       { code: 'L', volume: '650-700ml', price: 30000, recipe: [] }
@@ -1467,9 +1476,26 @@ function openDrinkEditor(drinkId) {
         </div>
       </div>
 
-      <div class="field">
-        <label>Quy trình pha chế (mỗi dòng 1 bước)</label>
-        <textarea id="ed-steps" rows="4" placeholder="1. Rót cốt trà...&#10;2. Thêm sữa đặc & khuấy đều...">${esc(draft.stepsText)}</textarea>
+      <div class="field" id="ed-steps-section">
+        ${draft.steps.length === 0 ? `
+          <button class="btn btn-ghost btn-block btn-sm" id="btn-add-step-row" type="button" style="border:1.5px dashed var(--border);background:transparent;color:var(--primary);padding:10px;">
+            ＋ Thêm quy trình pha chế (tùy chọn)
+          </button>
+        ` : `
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <label style="margin:0;">📋 Quy trình pha chế (${draft.steps.length} bước)</label>
+            <button class="btn btn-soft btn-sm" id="btn-add-step-row" type="button">＋ Thêm bước</button>
+          </div>
+          <div style="display:grid;gap:7px;">
+            ${draft.steps.map((st, idx) => `
+              <div style="display:grid;grid-template-columns:26px 1fr 34px;gap:6px;align-items:center;">
+                <span class="step-num">${idx + 1}</span>
+                <input type="text" data-step-inp="${idx}" value="${esc(st)}" placeholder="Nhập bước ${idx + 1}..." style="padding:9px 10px;" />
+                <button class="btn btn-danger btn-sm" data-step-del="${idx}" type="button" style="height:38px;padding:0;" aria-label="Xóa bước">✕</button>
+              </div>
+            `).join('')}
+          </div>
+        `}
       </div>
 
       <div class="field">
@@ -1507,8 +1533,38 @@ function openDrinkEditor(drinkId) {
 
         document.getElementById('ed-name').addEventListener('input', (e) => { draft.name = e.target.value; });
         document.getElementById('ed-cat').addEventListener('change', (e) => { draft.category = e.target.value; });
-        document.getElementById('ed-steps').addEventListener('input', (e) => { draft.stepsText = e.target.value; });
         document.getElementById('ed-note').addEventListener('input', (e) => { draft.note = e.target.value; });
+
+        el.querySelectorAll('[data-step-inp]').forEach((inp) => {
+          inp.addEventListener('input', (e) => {
+            draft.steps[Number(inp.dataset.stepInp)] = e.target.value;
+          });
+        });
+        el.querySelectorAll('[data-step-del]').forEach((b) => {
+          b.addEventListener('click', () => {
+            draft.steps.splice(Number(b.dataset.stepDel), 1);
+            renderEditor();
+          });
+        });
+        const addStepBtn = document.getElementById('btn-add-step-row');
+        if (addStepBtn) {
+          addStepBtn.addEventListener('click', () => {
+            draft.steps.push('');
+            renderEditor();
+            const inputs = sheetContainer.querySelectorAll('[data-step-inp]');
+            if (inputs.length > 0) inputs[inputs.length - 1].focus();
+          });
+        }
+        if (opts.focusSteps) {
+          opts.focusSteps = false;
+          setTimeout(() => {
+            const inputs = sheetContainer.querySelectorAll('[data-step-inp]');
+            if (inputs.length > 0) {
+              inputs[inputs.length - 1].scrollIntoView({ behavior: 'smooth', block: 'center' });
+              inputs[inputs.length - 1].focus();
+            }
+          }, 80);
+        }
         document.getElementById('ed-sz-price').addEventListener('input', (e) => {
           getActiveSize().price = Number(e.target.value) || 0;
           updateLiveBanner();
@@ -1695,7 +1751,7 @@ function openDrinkEditor(drinkId) {
             emoji: draft.emoji,
             sizes: draft.sizes,
             note: draft.note,
-            steps: draft.stepsText.split('\n').map((s) => s.replace(/^\d+[\.\)]\s*/, '').trim()).filter(Boolean)
+            steps: draft.steps.map((s) => s.replace(/^\d+[\.\)]\s*/, '').trim()).filter(Boolean)
           });
           closeSheet();
           renderAll();
