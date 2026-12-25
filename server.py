@@ -36,7 +36,7 @@ else:
 USE_PG = bool(DATABASE_URL.startswith("postgresql://") and psycopg is not None)
 
 DB_LOCK = threading.Lock()
-COLLECTIONS = ("ingredients", "toppings", "drinks", "orders", "expenses")
+COLLECTIONS = ("ingredients", "toppings", "staff", "drinks", "orders", "expenses")
 
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 mimetypes.add_type("application/json", ".json")
