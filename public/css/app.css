@@ -22,6 +22,63 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+/* Pastel Themes (applied via data-theme on <html>) */
+:root[data-theme="sakura"] {
+  --bg: #FFF5F7;
+  --surface: #FFFFFF;
+  --surface-alt: #FDE7EE;
+  --primary: #9D4463;
+  --primary-light: #B95B7B;
+  --primary-soft: #FCE4EC;
+  --accent: #D8648B;
+  --accent-soft: #FFE4EE;
+  --border: rgba(157, 68, 99, 0.14);
+}
+:root[data-theme="lavender"] {
+  --bg: #F7F4FC;
+  --surface: #FFFFFF;
+  --surface-alt: #ECE6F9;
+  --primary: #5B4B8A;
+  --primary-light: #7462A8;
+  --primary-soft: #EDE7F6;
+  --accent: #9575CD;
+  --accent-soft: #F1E9FF;
+  --border: rgba(91, 75, 138, 0.14);
+}
+:root[data-theme="sky"] {
+  --bg: #F2F9FC;
+  --surface: #FFFFFF;
+  --surface-alt: #E2F2F8;
+  --primary: #2A6073;
+  --primary-light: #3B7C93;
+  --primary-soft: #E0F2F8;
+  --accent: #3C94B5;
+  --accent-soft: #E1F5FE;
+  --border: rgba(42, 96, 115, 0.14);
+}
+:root[data-theme="butter"] {
+  --bg: #FFFBF0;
+  --surface: #FFFFFF;
+  --surface-alt: #FAF0D7;
+  --primary: #7A5622;
+  --primary-light: #9A7034;
+  --primary-soft: #FEF3D6;
+  --accent: #D98A2B;
+  --accent-soft: #FFF0D4;
+  --border: rgba(122, 86, 34, 0.14);
+}
+:root[data-theme="sage"] {
+  --bg: #F3FAF6;
+  --surface: #FFFFFF;
+  --surface-alt: #E3F3EA;
+  --primary: #386650;
+  --primary-light: #4D846A;
+  --primary-soft: #E1F4E9;
+  --accent: #D9824B;
+  --accent-soft: #FDECE1;
+  --border: rgba(56, 102, 80, 0.14);
+}
+
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
@@ -133,15 +190,20 @@ html, body {
 
 .staff-badge {
   font-size: 11px;
-  color: #D1E7DD;
-  background: rgba(0, 0, 0, 0.18);
-  padding: 2px 7px;
+  color: #FFFFFF;
+  background: rgba(255, 255, 255, 0.18);
+  border: none;
+  padding: 2px 8px;
   border-radius: 999px;
-  max-width: 96px;
+  max-width: 116px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  cursor: pointer;
+  font-family: inherit;
+  font-weight: 600;
 }
+.staff-badge:active { opacity: 0.8; }
 
 .today-pill {
   border: none;
@@ -776,7 +838,7 @@ html, body {
 
 /* KPI Grid */
 .kpi-hero {
-  background: linear-gradient(135deg, #1E3A2F 0%, #2C5544 100%);
+  background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
   color: #FFF;
   border-radius: var(--radius);
   padding: 16px;
@@ -1308,6 +1370,45 @@ html, body {
   justify-content: space-between;
   gap: 12px;
   padding: 8px 0;
+}
+
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.theme-card {
+  border: 2px solid var(--border);
+  border-radius: 13px;
+  padding: 8px 6px;
+  background: var(--surface);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  transition: transform 0.12s ease, border-color 0.15s;
+}
+.theme-card:active { transform: scale(0.96); }
+.theme-card.active {
+  border-color: var(--primary);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.1);
+}
+.theme-swatch {
+  width: 100%;
+  height: 28px;
+  border-radius: 8px;
+  display: flex;
+  overflow: hidden;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+}
+.theme-swatch span { flex: 1; }
+.theme-name {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text);
+  text-align: center;
+  line-height: 1.2;
 }
 
 .toggle {
