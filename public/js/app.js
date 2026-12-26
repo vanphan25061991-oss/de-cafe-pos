@@ -1324,13 +1324,50 @@ function renderRecipesTab() {
   if (addBtn) addBtn.addEventListener('click', () => openDrinkEditor(null));
 }
 
-// --- Drink & Per-Size Recipe Editor ---
+// --- Drink & Unified Multi-Size Recipe Editor (đồng bộ nguyên liệu chung cho mọi size) ---
 function openDrinkEditor(drinkId, opts = {}) {
   const existing = drinkId ? store.getDrinkById(drinkId) : null;
   const ingredients = store.getIngredients();
 
   const initialSteps = existing ? [...(existing.steps || [])] : [];
   if (opts.focusSteps && initialSteps.length === 0) initialSteps.push('');
+
+  const initSizes = existing
+    ? store.getDrinkSizes(existing).map((s) => ({
+        code: s.code,
+        volume: s.volume || SIZE_SPECS[s.code]?.volume || '500ml',
+        price: s.price
+      }))
+    : [
+        { code: 'M', volume: '500ml', price: 25000 },
+        { code: 'L', volume: '650-700ml', price: 30000 }
+      ];
+
+  // Build unified ingredient rows synced across all sizes (preserving order of first size)
+  const unifiedRows = [];
+  if (existing) {
+    const existingSizes = store.getDrinkSizes(existing);
+    for (const s of existingSizes) {
+      const seenCount = new Map();
+      for (const r of s.recipe || []) {
+        const occ = seenCount.get(r.ingredientId) || 0;
+        seenCount.set(r.ingredientId, occ + 1);
+        let matched = null;
+        let curOcc = 0;
+        for (const row of unifiedRows) {
+          if (row.ingredientId === r.ingredientId) {
+            if (curOcc === occ) { matched = row; break; }
+            curOcc += 1;
+          }
+        }
+        if (!matched) {
+          matched = { ingredientId: r.ingredientId, qtys: {} };
+          unifiedRows.push(matched);
+        }
+        matched.qtys[s.code] = r.qty;
+      }
+    }
+  }
 
   const draft = existing ? {
     id: existing.id,
@@ -1339,12 +1376,8 @@ function openDrinkEditor(drinkId, opts = {}) {
     emoji: existing.emoji || '🥤',
     note: existing.note || '',
     steps: initialSteps,
-    sizes: store.getDrinkSizes(existing).map((s) => ({
-      code: s.code,
-      volume: s.volume || SIZE_SPECS[s.code]?.volume || '500ml',
-      price: s.price,
-      recipe: (s.recipe || []).map((r) => ({ ...r }))
-    }))
+    sizes: initSizes,
+    rows: unifiedRows
   } : {
     id: null,
     name: '',
@@ -1352,21 +1385,17 @@ function openDrinkEditor(drinkId, opts = {}) {
     emoji: '🧋',
     note: '',
     steps: initialSteps,
-    sizes: [
-      { code: 'M', volume: '500ml', price: 25000, recipe: [] },
-      { code: 'L', volume: '650-700ml', price: 30000, recipe: [] }
-    ]
+    sizes: initSizes,
+    rows: []
   };
 
-  let activeSizeCode = draft.sizes[0]?.code || 'M';
-
-  const getActiveSize = () => draft.sizes.find((s) => s.code === activeSizeCode) || draft.sizes[0];
-
-  const computeLive = (sz) => {
+  const computeLiveForSize = (sz) => {
     let cost = 0;
-    for (const r of sz.recipe) {
-      const ing = store.getIngredientById(r.ingredientId);
-      cost += store.getIngredientUnitPrice(ing) * (Number(r.qty) || 0);
+    for (const row of draft.rows) {
+      const qty = Number(row.qtys[sz.code]) || 0;
+      if (qty <= 0) continue;
+      const ing = store.getIngredientById(row.ingredientId);
+      cost += store.getIngredientUnitPrice(ing) * qty;
     }
     const totalCost = Math.round(cost);
     const price = Number(sz.price) || 0;
@@ -1377,13 +1406,12 @@ function openDrinkEditor(drinkId, opts = {}) {
 
   const renderEditor = () => {
     const prevScroll = sheetContainer.querySelector('.sheet-body')?.scrollTop || 0;
-    const activeSz = getActiveSize();
-    const live = computeLive(activeSz);
+    const szCols = Math.min(draft.sizes.length, 3);
 
     const bodyHtml = `
       <div class="field">
         <label>Tên món *</label>
-        <input id="ed-name" type="text" placeholder="VD: Trà sữa ô long nướng" value="${esc(draft.name)}" />
+        <input id="ed-name" type="text" placeholder="VD: Trà Sữa Ô Long Nướng" value="${esc(draft.name)}" />
       </div>
 
       <div class="field">
@@ -1416,64 +1444,78 @@ function openDrinkEditor(drinkId, opts = {}) {
         </div>
       </div>
 
-      <div class="size-tab-bar">
-        ${draft.sizes.map((s) => `
-          <button class="size-tab-btn ${s.code === activeSz.code ? 'active' : ''}" data-ed-sz="${esc(s.code)}" type="button">
-            Size ${esc(s.code)}
-            <span>${formatShortVND(s.price)}</span>
-          </button>
-        `).join('')}
-      </div>
-
       <div class="field">
-        <label>Giá bán Size ${esc(activeSz.code)} (${esc(activeSz.volume)}) — VNĐ *</label>
-        <input id="ed-sz-price" type="number" inputmode="numeric" value="${esc(activeSz.price)}" />
-      </div>
-
-      <div class="live-cost-banner">
-        <div>
-          <div style="font-size:11.5px;color:var(--text-muted);">Giá vốn 1 ly Size ${esc(activeSz.code)}</div>
-          <div id="live-cost-val" style="font-size:16px;font-weight:800;color:var(--primary);">${formatVND(live.totalCost)}</div>
-        </div>
-        <div style="text-align:right;">
-          <div style="font-size:11.5px;color:var(--text-muted);">Lãi gộp 1 ly</div>
-          <div id="live-profit-val" style="font-size:16px;font-weight:800;color:${live.profit >= 0 ? 'var(--success)' : 'var(--danger)'};">${live.profit >= 0 ? '+' : ''}${formatVND(live.profit)} (${live.margin}%)</div>
-        </div>
-      </div>
-
-      <div class="field">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-          <label style="margin:0;">Định lượng 1 ly Size ${esc(activeSz.code)} (bấm tên để tìm nhanh)</label>
-          <button class="btn btn-soft btn-sm" id="btn-add-rec-row" type="button">🔍 + Nguyên liệu</button>
-        </div>
-        <div>
-          ${activeSz.recipe.map((row, idx) => {
-            const ing = store.getIngredientById(row.ingredientId);
-            const rowCost = Math.round(store.getIngredientUnitPrice(ing) * (Number(row.qty) || 0));
-            const isFirst = idx === 0;
-            const isLast = idx === activeSz.recipe.length - 1;
-            const ingLabel = ing ? `${ing.name} (${ing.unit})` : 'Chọn nguyên liệu...';
+        <label>Giá bán & Giá vốn tự tính theo từng size</label>
+        <div class="editor-size-price-grid" style="grid-template-columns:repeat(${Math.min(draft.sizes.length, 2)}, minmax(0, 1fr));">
+          ${draft.sizes.map((sz) => {
+            const live = computeLiveForSize(sz);
             return `
-              <div class="editor-ing-row">
-                <div class="ing-order-col">
-                  <button class="ing-move-btn" data-rec-up="${idx}" type="button" aria-label="Di chuyển lên" ${isFirst ? 'disabled' : ''}>▲</button>
-                  <button class="ing-move-btn" data-rec-down="${idx}" type="button" aria-label="Di chuyển xuống" ${isLast ? 'disabled' : ''}>▼</button>
+              <div class="editor-size-price-card">
+                <label>
+                  <span>Size ${esc(sz.code)}</span>
+                  <span style="font-weight:600;opacity:0.7;">${esc(sz.volume)}</span>
+                </label>
+                <input type="number" inputmode="numeric" data-sz-price="${esc(sz.code)}" value="${esc(sz.price)}" placeholder="Giá bán" />
+                <div class="editor-size-live-meta" data-sz-live="${esc(sz.code)}">
+                  <span>Vốn ${formatShortVND(live.totalCost)}</span>
+                  <strong style="color:${live.profit >= 0 ? 'var(--success)' : 'var(--danger)'};">Lãi ${live.margin}%</strong>
                 </div>
-                <div style="min-width:0;">
-                  <button class="ing-picker-btn" data-open-ing-picker="${idx}" type="button">
-                    <span>${esc(ingLabel)}</span>
-                    <em style="font-style:normal;opacity:0.65;flex-shrink:0;">▾</em>
-                  </button>
-                  <div style="font-size:11px;color:var(--text-muted);margin-top:3px;display:flex;justify-content:space-between;" data-rec-cost="${idx}">
-                    <span>#${idx + 1} · ≈ ${formatVND(rowCost)}</span>
-                  </div>
-                </div>
-                <input type="number" step="any" inputmode="decimal" data-rec-qty="${idx}" value="${esc(row.qty)}" placeholder="SL" style="padding:8px 4px;font-size:16px;text-align:center;" />
-                <button class="btn btn-danger btn-sm" data-rec-del="${idx}" type="button" style="height:38px;padding:0;">✕</button>
               </div>
             `;
           }).join('')}
         </div>
+      </div>
+
+      <div class="field">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:6px;">
+          <label style="margin:0;">Nguyên liệu (tự đồng bộ cho mọi size · điền SL từng size)</label>
+          <button class="btn btn-soft btn-sm" id="btn-add-rec-row" type="button" style="white-space:nowrap;">🔍 + Nguyên liệu</button>
+        </div>
+        ${draft.rows.length === 0 ? `
+          <div style="text-align:center;padding:16px 10px;border:1.5px dashed var(--border);border-radius:12px;color:var(--text-muted);font-size:13px;">
+            Chưa có nguyên liệu. Bấm <strong>🔍 + Nguyên liệu</strong> để thêm 1 lần cho tất cả các size.
+          </div>
+        ` : `
+          <div>
+            ${draft.rows.map((row, idx) => {
+              const ing = store.getIngredientById(row.ingredientId);
+              const unitPrice = store.getIngredientUnitPrice(ing);
+              const isFirst = idx === 0;
+              const isLast = idx === draft.rows.length - 1;
+              const ingLabel = ing ? `${ing.name} (${ing.unit})` : 'Chọn nguyên liệu...';
+              return `
+                <div class="editor-ing-row">
+                  <div class="editor-ing-top">
+                    <div class="ing-order-col">
+                      <button class="ing-move-btn" data-rec-up="${idx}" type="button" aria-label="Di chuyển lên" ${isFirst ? 'disabled' : ''}>▲</button>
+                      <button class="ing-move-btn" data-rec-down="${idx}" type="button" aria-label="Di chuyển xuống" ${isLast ? 'disabled' : ''}>▼</button>
+                    </div>
+                    <button class="ing-picker-btn" data-open-ing-picker="${idx}" type="button">
+                      <span><strong>#${idx + 1}</strong> ${esc(ingLabel)}</span>
+                      <em style="font-style:normal;opacity:0.65;flex-shrink:0;">▾</em>
+                    </button>
+                    <button class="btn btn-danger btn-sm" data-rec-del="${idx}" type="button" style="height:36px;padding:0;" aria-label="Xóa dòng">✕</button>
+                  </div>
+                  <div class="editor-qty-grid" style="grid-template-columns:repeat(${szCols}, minmax(0, 1fr));">
+                    ${draft.sizes.map((sz) => {
+                      const val = row.qtys[sz.code] ?? '';
+                      const rc = Math.round(unitPrice * (Number(val) || 0));
+                      return `
+                        <div class="editor-qty-cell">
+                          <div class="editor-qty-cell-head">
+                            <span>Size ${esc(sz.code)}</span>
+                            <span style="font-weight:600;color:var(--text-muted);" data-cell-cost="${idx}::${esc(sz.code)}">${rc > 0 ? formatShortVND(rc) : (ing ? ing.unit : '')}</span>
+                          </div>
+                          <input type="number" step="any" inputmode="decimal" data-rec-qty="${idx}::${esc(sz.code)}" value="${esc(val)}" placeholder="SL (${esc(ing ? ing.unit : '')})" />
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `}
       </div>
 
       <div class="field" id="ed-steps-section">
@@ -1513,27 +1555,37 @@ function openDrinkEditor(drinkId, opts = {}) {
       onMount: (el) => {
         const bodyEl = el.querySelector('.sheet-body');
         if (bodyEl && prevScroll > 0) bodyEl.scrollTop = prevScroll;
-        const updateLiveBanner = () => {
-          const curSz = getActiveSize();
-          const l = computeLive(curSz);
-          const cEl = document.getElementById('live-cost-val');
-          const pEl = document.getElementById('live-profit-val');
-          if (cEl) cEl.textContent = formatVND(l.totalCost);
-          if (pEl) {
-            pEl.textContent = `${l.profit >= 0 ? '+' : ''}${formatVND(l.profit)} (${l.margin}%)`;
-            pEl.style.color = l.profit >= 0 ? 'var(--success)' : 'var(--danger)';
+
+        const updateLiveMetrics = () => {
+          for (const sz of draft.sizes) {
+            const l = computeLiveForSize(sz);
+            const meta = el.querySelector(`[data-sz-live="${sz.code}"]`);
+            if (meta) {
+              meta.innerHTML = `<span>Vốn ${formatShortVND(l.totalCost)}</span><strong style="color:${l.profit >= 0 ? 'var(--success)' : 'var(--danger)'};">Lãi ${l.margin}%</strong>`;
+            }
           }
-          curSz.recipe.forEach((row, idx) => {
+          draft.rows.forEach((row, idx) => {
             const ing = store.getIngredientById(row.ingredientId);
-            const rc = Math.round(store.getIngredientUnitPrice(ing) * (Number(row.qty) || 0));
-            const tag = el.querySelector(`[data-rec-cost="${idx}"]`);
-            if (tag) tag.innerHTML = `<span>#${idx + 1} · ≈ ${formatVND(rc)}</span>`;
+            const up = store.getIngredientUnitPrice(ing);
+            for (const sz of draft.sizes) {
+              const rc = Math.round(up * (Number(row.qtys[sz.code]) || 0));
+              const tag = el.querySelector(`[data-cell-cost="${idx}::${sz.code}"]`);
+              if (tag) tag.textContent = rc > 0 ? formatShortVND(rc) : (ing ? ing.unit : '');
+            }
           });
         };
 
         document.getElementById('ed-name').addEventListener('input', (e) => { draft.name = e.target.value; });
         document.getElementById('ed-cat').addEventListener('change', (e) => { draft.category = e.target.value; });
         document.getElementById('ed-note').addEventListener('input', (e) => { draft.note = e.target.value; });
+
+        el.querySelectorAll('[data-sz-price]').forEach((inp) => {
+          inp.addEventListener('input', (e) => {
+            const szObj = draft.sizes.find((s) => s.code === inp.dataset.szPrice);
+            if (szObj) szObj.price = Number(e.target.value) || 0;
+            updateLiveMetrics();
+          });
+        });
 
         el.querySelectorAll('[data-step-inp]').forEach((inp) => {
           inp.addEventListener('input', (e) => {
@@ -1565,17 +1617,9 @@ function openDrinkEditor(drinkId, opts = {}) {
             }
           }, 80);
         }
-        document.getElementById('ed-sz-price').addEventListener('input', (e) => {
-          getActiveSize().price = Number(e.target.value) || 0;
-          updateLiveBanner();
-        });
 
         el.querySelectorAll('[data-pick-emoji]').forEach((b) => {
           b.addEventListener('click', () => { draft.emoji = b.dataset.pickEmoji; renderEditor(); });
-        });
-
-        el.querySelectorAll('[data-ed-sz]').forEach((b) => {
-          b.addEventListener('click', () => { activeSizeCode = b.dataset.edSz; renderEditor(); });
         });
 
         el.querySelectorAll('[data-toggle-size]').forEach((b) => {
@@ -1585,17 +1629,14 @@ function openDrinkEditor(drinkId, opts = {}) {
             if (idx >= 0) {
               if (draft.sizes.length <= 1) return showToast('Món phải có ít nhất 1 size');
               draft.sizes.splice(idx, 1);
-              if (activeSizeCode === code) activeSizeCode = draft.sizes[0].code;
             } else {
-              const template = getActiveSize();
+              const lastSz = draft.sizes[draft.sizes.length - 1];
               draft.sizes.push({
                 code,
                 volume: SIZE_SPECS[code].volume,
-                price: (template?.price || 25000) + 5000,
-                recipe: (template?.recipe || []).map((r) => ({ ...r }))
+                price: (lastSz?.price || 25000) + 5000
               });
               draft.sizes.sort((a, b2) => ALL_SIZE_CODES.indexOf(a.code) - ALL_SIZE_CODES.indexOf(b2.code));
-              activeSizeCode = code;
             }
             renderEditor();
           });
@@ -1605,13 +1646,13 @@ function openDrinkEditor(drinkId, opts = {}) {
           const allIngs = store.getIngredients();
           let pickerQuery = '';
           let pickerCat = 'Tất cả';
-          const currentIngId = targetRowIdx !== null ? getActiveSize().recipe[targetRowIdx]?.ingredientId : null;
+          const currentIngId = targetRowIdx !== null ? draft.rows[targetRowIdx]?.ingredientId : null;
 
           const overlay = document.createElement('div');
           overlay.className = 'ing-picker-overlay';
           overlay.innerHTML = `
             <div class="sheet-header" style="padding-top:14px;">
-              <h2 class="sheet-title">${targetRowIdx === null ? '🔍 Thêm nguyên liệu vào công thức' : '🔍 Đổi nguyên liệu'}</h2>
+              <h2 class="sheet-title">${targetRowIdx === null ? '🔍 Thêm nguyên liệu (tự đồng bộ mọi size)' : '🔍 Đổi nguyên liệu (mọi size)'}</h2>
               <button class="sheet-close" id="btn-close-ing-picker" type="button" aria-label="Đóng">✕</button>
             </div>
             <div style="padding:10px 16px 4px;">
@@ -1655,15 +1696,25 @@ function openDrinkEditor(drinkId, opts = {}) {
             listEl.querySelectorAll('[data-choose-ing]').forEach((itemBtn) => {
               itemBtn.addEventListener('click', () => {
                 const chosenId = itemBtn.dataset.chooseIng;
-                const chosenIng = store.getIngredientById(chosenId);
                 if (targetRowIdx === null) {
-                  const defaultQty = chosenIng && ['ml', 'g'].includes(chosenIng.unit) ? 20 : 1;
-                  getActiveSize().recipe.push({ ingredientId: chosenId, qty: defaultQty });
+                  // Create synced row across all sizes with empty inputs ready to type quantities!
+                  const qtys = {};
+                  for (const sz of draft.sizes) qtys[sz.code] = '';
+                  draft.rows.push({ ingredientId: chosenId, qtys });
                 } else {
-                  getActiveSize().recipe[targetRowIdx].ingredientId = chosenId;
+                  draft.rows[targetRowIdx].ingredientId = chosenId;
                 }
                 overlay.remove();
                 renderEditor();
+                if (targetRowIdx === null) {
+                  const newRowIdx = draft.rows.length - 1;
+                  const firstSzCode = draft.sizes[0]?.code;
+                  const firstInp = sheetContainer.querySelector(`[data-rec-qty="${newRowIdx}::${firstSzCode}"]`);
+                  if (firstInp) {
+                    firstInp.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    firstInp.focus();
+                  }
+                }
               });
             });
           };
@@ -1692,17 +1743,18 @@ function openDrinkEditor(drinkId, opts = {}) {
 
         el.querySelectorAll('[data-rec-qty]').forEach((inp) => {
           inp.addEventListener('input', (e) => {
-            getActiveSize().recipe[Number(inp.dataset.recQty)].qty = Number(e.target.value) || 0;
-            updateLiveBanner();
+            const [idxStr, szCode] = inp.dataset.recQty.split('::');
+            const row = draft.rows[Number(idxStr)];
+            if (row) row.qtys[szCode] = e.target.value;
+            updateLiveMetrics();
           });
         });
 
         el.querySelectorAll('[data-rec-up]').forEach((b) => {
           b.addEventListener('click', () => {
             const idx = Number(b.dataset.recUp);
-            const list = getActiveSize().recipe;
             if (idx > 0) {
-              [list[idx - 1], list[idx]] = [list[idx], list[idx - 1]];
+              [draft.rows[idx - 1], draft.rows[idx]] = [draft.rows[idx], draft.rows[idx - 1]];
               renderEditor();
             }
           });
@@ -1711,9 +1763,8 @@ function openDrinkEditor(drinkId, opts = {}) {
         el.querySelectorAll('[data-rec-down]').forEach((b) => {
           b.addEventListener('click', () => {
             const idx = Number(b.dataset.recDown);
-            const list = getActiveSize().recipe;
-            if (idx >= 0 && idx < list.length - 1) {
-              [list[idx], list[idx + 1]] = [list[idx + 1], list[idx]];
+            if (idx >= 0 && idx < draft.rows.length - 1) {
+              [draft.rows[idx], draft.rows[idx + 1]] = [draft.rows[idx + 1], draft.rows[idx]];
               renderEditor();
             }
           });
@@ -1721,7 +1772,7 @@ function openDrinkEditor(drinkId, opts = {}) {
 
         el.querySelectorAll('[data-rec-del]').forEach((b) => {
           b.addEventListener('click', () => {
-            getActiveSize().recipe.splice(Number(b.dataset.recDel), 1);
+            draft.rows.splice(Number(b.dataset.recDel), 1);
             renderEditor();
           });
         });
@@ -1744,12 +1795,20 @@ function openDrinkEditor(drinkId, opts = {}) {
 
         document.getElementById('btn-save-drink').addEventListener('click', () => {
           if (!draft.name.trim()) return showToast('Vui lòng nhập tên món');
+          const builtSizes = draft.sizes.map((sz) => ({
+            code: sz.code,
+            volume: sz.volume,
+            price: sz.price,
+            recipe: draft.rows
+              .filter((r) => r.ingredientId && Number(r.qtys[sz.code]) > 0)
+              .map((r) => ({ ingredientId: r.ingredientId, qty: Number(r.qtys[sz.code]) }))
+          }));
           store.saveDrink({
             id: draft.id,
             name: draft.name,
             category: draft.category,
             emoji: draft.emoji,
-            sizes: draft.sizes,
+            sizes: builtSizes,
             note: draft.note,
             steps: draft.steps.map((s) => s.replace(/^\d+[\.\)]\s*/, '').trim()).filter(Boolean)
           });
